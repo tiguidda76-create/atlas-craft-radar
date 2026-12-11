@@ -12,8 +12,11 @@ const LANGUAGES = [
 
 function buildOfflinePitch(prospect, lang, selectedItems, artisanProfile) {
   const brand = artisanProfile?.brand || 'The Marrakech Collective';
-  const wa = artisanProfile?.whatsapp || '[Your WhatsApp]';
-  const em = artisanProfile?.email || '[Your Email]';
+  const legal = artisanProfile?.legal_name || 'AUTO-ENTREPRENEUR : HASSAN TIGUIDDA';
+  const ice = artisanProfile?.ice || '1161674000043';
+  const wa = artisanProfile?.whatsapp || '+212 632 155 430';
+  const em = artisanProfile?.email || 'tiguidda76@gmail.com';
+  const sig = `Hassan Tiguidda — ${brand} (Marrakech, Morocco)\n${legal} | ICE: ${ice}\nWhatsApp / Tel: ${wa} | Email: ${em}`;
   const cats = (prospect.categories || []).slice(0, 3).join(', ') || 'Moroccan handmade crafts';
   const skuNote =
     selectedItems.length > 0
@@ -26,12 +29,12 @@ function buildOfflinePitch(prospect, lang, selectedItems, artisanProfile) {
   if (lang === 'fr') {
     return {
       subject: `Artisan à Marrakech – ${brand} (Artisanat marocain en direct, sans minimum de commande)`,
-      body: `Bonjour l'équipe de ${prospect.name},\n\nNous admirons beaucoup votre sélection autour de : ${cats}.\n\nBasés directement à Marrakech (${brand}), nous réalisons de l'artisanat marocain authentique fait main (plateaux bois & zellige, luminaires en fibre naturelle, vannerie & cabas, mobilier beldi, miroirs, céramique et textiles).\n\n• Aucun minimum de commande (No MOQ) : petites quantités test ou volumes grossistes\n• Tarifs directs atelier en EUR (€) et fabrication sur-mesure\n• Livraison porte-à-porte vers ${prospect.country}${skuNote}\n\nSouhaitez-vous recevoir notre catalogue PDF organisé par catégorie ?\n\nBien cordialement,\n${brand} — Marrakech, Maroc\nWhatsApp: ${wa} | Email: ${em}`,
+      body: `Bonjour l'équipe de ${prospect.name},\n\nNous admirons beaucoup votre sélection autour de : ${cats}.\n\nBasés directement à Marrakech (${brand}), nous réalisons de l'artisanat marocain authentique fait main (plateaux bois & zellige, luminaires en fibre naturelle, vannerie & cabas, mobilier beldi, miroirs, céramique et textiles).\n\n• Aucun minimum de commande (No MOQ) : petites quantités test ou volumes grossistes\n• Tarifs directs atelier en EUR (€) et fabrication sur-mesure\n• Livraison porte-à-porte vers ${prospect.country}${skuNote}\n\nSouhaitez-vous recevoir notre catalogue PDF organisé par catégorie ?\n\nBien cordialement,\n${sig}`,
     };
   }
   return {
     subject: `Direct from Marrakech Artisan – ${brand} (Moroccan Crafts, No MOQ)`,
-    body: `Hello ${prospect.name} Team,\n\nWe love the curated selection at ${prospect.name}, especially your focus on ${cats}.\n\nWe are artisans based directly in Marrakech (${brand}), producing authentic handmade Moroccan crafts (wooden & zellige trays, natural fiber & brass lighting, handwoven straw bags, beldi furniture, mirrors, ceramics, and rugs).\n\n• No Minimum Order Quantity (No MOQ) — test small batches, order custom pieces, or scale to bulk wholesale\n• Direct Marrakech workshop pricing in EUR (€)\n• Door-to-door shipping to ${prospect.country}${skuNote}\n\nWould you like us to send our categorized PDF lookbook and EUR price sheet?\n\nWarm regards,\n${brand} — Marrakech, Morocco\nWhatsApp: ${wa} | Email: ${em}`,
+    body: `Hello ${prospect.name} Team,\n\nWe love the curated selection at ${prospect.name}, especially your focus on ${cats}.\n\nWe are artisans based directly in Marrakech (${brand}), producing authentic handmade Moroccan crafts (wooden & zellige trays, natural fiber & brass lighting, handwoven straw bags, beldi furniture, mirrors, ceramics, and rugs).\n\n• No Minimum Order Quantity (No MOQ) — test small batches, order custom pieces, or scale to bulk wholesale\n• Direct Marrakech workshop pricing in EUR (€)\n• Door-to-door shipping to ${prospect.country}${skuNote}\n\nWould you like us to send our categorized PDF lookbook and EUR price sheet?\n\nWarm regards,\n${sig}`,
   };
 }
 

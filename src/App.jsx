@@ -25,10 +25,16 @@ export default function App() {
   const [googlePlacesConfigured, setGooglePlacesConfigured] = useState(false);
   const [artisanProfile, setArtisanProfile] = useState({
     brand: 'The Marrakech Collective',
+    legal_name: 'AUTO-ENTREPRENEUR : HASSAN TIGUIDDA',
+    address: 'Les portes de Marrakech Zone 16 imm 118 app 03, Marrakech',
     city: 'Marrakech, Morocco',
-    whatsapp: '',
-    email: '',
+    ice: '1161674000043',
+    tax_note: 'Montant en dirhams exonéré de la TVA (Art 91 - II - 1° du Code Général des Impôts)',
+    whatsapp: '+212 632 155 430',
+    email: 'tiguidda76@gmail.com',
     instagram: '',
+    rib: '',
+    swift: '',
   });
 
   // Cross-tab filters & shared Lookbook selection

@@ -33,6 +33,7 @@ export default function CatalogueStudio({
   const [editForm, setEditForm] = useState({});
   const [showLookbookModal, setShowLookbookModal] = useState(false);
   const [lookbookClientName, setLookbookClientName] = useState('European Boutique Partner');
+  const [includeBankOnPdf, setIncludeBankOnPdf] = useState(false);
 
   const categoryCounts = useMemo(() => {
     const map = {};
@@ -468,7 +469,7 @@ export default function CatalogueStudio({
               </button>
             </div>
 
-            <div style={{ display: 'flex', gap: 10, marginBottom: 18, flexWrap: 'wrap', alignItems: 'center' }}>
+            <div style={{ display: 'flex', gap: 10, marginBottom: 12, flexWrap: 'wrap', alignItems: 'center' }}>
               <input
                 type="text"
                 className="input-dark"
@@ -477,6 +478,16 @@ export default function CatalogueStudio({
                 onChange={(e) => setLookbookClientName(e.target.value)}
                 placeholder="Prepared exclusively for (Client / Boutique Name)..."
               />
+              {artisanProfile?.rib && (
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.8rem', color: 'var(--text-secondary)', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={includeBankOnPdf}
+                    onChange={(e) => setIncludeBankOnPdf(e.target.checked)}
+                  />
+                  Include Bank Wire (RIB / SWIFT) on Proforma PDF
+                </label>
+              )}
               <button className="btn-primary" onClick={() => window.print()}>
                 <Printer size={15} /> Print / Save as PDF Lookbook
               </button>
@@ -511,10 +522,12 @@ export default function CatalogueStudio({
               Direct from Marrakech Artisans · <strong>No Minimum Order Quantity (No MOQ)</strong> · Bulk & Small Batch Welcome
             </div>
           </div>
-          <div style={{ textAlign: 'right', fontSize: '0.8rem', color: '#374151' }}>
-            <div>{artisanProfile?.city || 'Marrakech, Morocco'}</div>
-            {artisanProfile?.whatsapp && <div>WhatsApp: {artisanProfile.whatsapp}</div>}
-            {artisanProfile?.email && <div>Email: {artisanProfile.email}</div>}
+          <div style={{ textAlign: 'right', fontSize: '0.78rem', color: '#374151', lineHeight: 1.45 }}>
+            <div style={{ fontWeight: 700, color: '#111827' }}>{artisanProfile?.legal_name || 'AUTO-ENTREPRENEUR : HASSAN TIGUIDDA'}</div>
+            <div>{artisanProfile?.address || 'Les portes de Marrakech Zone 16 imm 118 app 03, Marrakech'}</div>
+            <div>ICE : {artisanProfile?.ice || '1161674000043'}</div>
+            <div>Tel / WhatsApp : {artisanProfile?.whatsapp || '+212 632 155 430'}</div>
+            <div>Email : {artisanProfile?.email || 'tiguidda76@gmail.com'}</div>
           </div>
         </div>
 
@@ -533,6 +546,19 @@ export default function CatalogueStudio({
               </div>
             </div>
           ))}
+        </div>
+
+        <div style={{ marginTop: 22, paddingTop: 12, borderTop: '1px solid #d1d5db', fontSize: '0.76rem', color: '#4b5563', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+          <div>
+            <strong>{artisanProfile?.legal_name || 'AUTO-ENTREPRENEUR : HASSAN TIGUIDDA'}</strong> — ICE : {artisanProfile?.ice || '1161674000043'}<br />
+            {artisanProfile?.tax_note || "Montant en dirhams exonéré de la TVA (Art 91 - II - 1° du Code Général des Impôts)"}
+          </div>
+          {includeBankOnPdf && artisanProfile?.rib && (
+            <div style={{ textAlign: 'right' }}>
+              <strong>Wire Transfer / Virement Bancaire:</strong><br />
+              RIB: {artisanProfile.rib} {artisanProfile.swift ? `· SWIFT: ${artisanProfile.swift}` : ''}
+            </div>
+          )}
         </div>
       </div>
     </div>

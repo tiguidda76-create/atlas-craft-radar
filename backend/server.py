@@ -45,10 +45,16 @@ def load_env_file() -> Dict[str, str]:
         "GOOGLE_MAPS_API_KEY",
         "ALLOWED_ORIGINS",
         "ARTISAN_BRAND_NAME",
+        "ARTISAN_LEGAL_NAME",
+        "ARTISAN_ADDRESS",
         "ARTISAN_CITY",
+        "ARTISAN_ICE",
+        "ARTISAN_TAX_NOTE",
         "ARTISAN_WHATSAPP",
         "ARTISAN_EMAIL",
         "ARTISAN_INSTAGRAM",
+        "ARTISAN_RIB",
+        "ARTISAN_SWIFT",
     ]:
         if os.environ.get(key):
             env_map[key] = os.environ[key]
@@ -235,10 +241,15 @@ class PlacesSearchRequest(BaseModel):
 
 
 class ApiKeyConfigRequest(BaseModel):
-    google_maps_api_key: str
+    google_maps_api_key: Optional[str] = None
     artisan_whatsapp: Optional[str] = None
     artisan_email: Optional[str] = None
     artisan_instagram: Optional[str] = None
+    artisan_legal_name: Optional[str] = None
+    artisan_address: Optional[str] = None
+    artisan_ice: Optional[str] = None
+    artisan_rib: Optional[str] = None
+    artisan_swift: Optional[str] = None
 
 
 class OutreachGenerateRequest(BaseModel):
@@ -265,10 +276,16 @@ def health():
         "google_places_key_preview": f"{key[:6]}...{key[-4:]}" if len(key) > 12 else ("configured" if key else ""),
         "artisan_profile": {
             "brand": env.get("ARTISAN_BRAND_NAME", "The Marrakech Collective"),
+            "legal_name": env.get("ARTISAN_LEGAL_NAME", "AUTO-ENTREPRENEUR : HASSAN TIGUIDDA"),
+            "address": env.get("ARTISAN_ADDRESS", "Les portes de Marrakech Zone 16 imm 118 app 03, Marrakech"),
             "city": env.get("ARTISAN_CITY", "Marrakech, Morocco"),
-            "whatsapp": env.get("ARTISAN_WHATSAPP", ""),
-            "email": env.get("ARTISAN_EMAIL", ""),
+            "ice": env.get("ARTISAN_ICE", "1161674000043"),
+            "tax_note": env.get("ARTISAN_TAX_NOTE", "Montant en dirhams exonéré de la TVA (Art 91 - II - 1° du Code Général des Impôts)"),
+            "whatsapp": env.get("ARTISAN_WHATSAPP", "+212 632 155 430"),
+            "email": env.get("ARTISAN_EMAIL", "tiguidda76@gmail.com"),
             "instagram": env.get("ARTISAN_INSTAGRAM", ""),
+            "rib": env.get("ARTISAN_RIB", ""),
+            "swift": env.get("ARTISAN_SWIFT", ""),
         },
     }
 
@@ -277,7 +294,7 @@ def health():
 def save_api_key(payload: ApiKeyConfigRequest):
     """Save Google Maps Platform API key & artisan contact info to local backend/.env."""
     env = load_env_file()
-    if payload.google_maps_api_key is not None:
+    if payload.google_maps_api_key is not None and payload.google_maps_api_key.strip():
         env["GOOGLE_MAPS_API_KEY"] = payload.google_maps_api_key.strip()
     if payload.artisan_whatsapp is not None:
         env["ARTISAN_WHATSAPP"] = payload.artisan_whatsapp.strip()
@@ -285,16 +302,32 @@ def save_api_key(payload: ApiKeyConfigRequest):
         env["ARTISAN_EMAIL"] = payload.artisan_email.strip()
     if payload.artisan_instagram is not None:
         env["ARTISAN_INSTAGRAM"] = payload.artisan_instagram.strip()
+    if payload.artisan_legal_name is not None:
+        env["ARTISAN_LEGAL_NAME"] = payload.artisan_legal_name.strip()
+    if payload.artisan_address is not None:
+        env["ARTISAN_ADDRESS"] = payload.artisan_address.strip()
+    if payload.artisan_ice is not None:
+        env["ARTISAN_ICE"] = payload.artisan_ice.strip()
+    if payload.artisan_rib is not None:
+        env["ARTISAN_RIB"] = payload.artisan_rib.strip()
+    if payload.artisan_swift is not None:
+        env["ARTISAN_SWIFT"] = payload.artisan_swift.strip()
 
     lines = [
         "# Atlas Craft Radar local environment configuration (never commit to Git)",
         f"GOOGLE_MAPS_API_KEY={env.get('GOOGLE_MAPS_API_KEY', '')}",
         f"ALLOWED_ORIGINS={env.get('ALLOWED_ORIGINS', 'http://localhost:5173,http://127.0.0.1:5173')}",
         f"ARTISAN_BRAND_NAME={env.get('ARTISAN_BRAND_NAME', 'The Marrakech Collective')}",
+        f"ARTISAN_LEGAL_NAME={env.get('ARTISAN_LEGAL_NAME', 'AUTO-ENTREPRENEUR : HASSAN TIGUIDDA')}",
+        f"ARTISAN_ADDRESS={env.get('ARTISAN_ADDRESS', 'Les portes de Marrakech Zone 16 imm 118 app 03, Marrakech')}",
         f"ARTISAN_CITY={env.get('ARTISAN_CITY', 'Marrakech, Morocco')}",
-        f"ARTISAN_WHATSAPP={env.get('ARTISAN_WHATSAPP', '')}",
-        f"ARTISAN_EMAIL={env.get('ARTISAN_EMAIL', '')}",
+        f"ARTISAN_ICE={env.get('ARTISAN_ICE', '1161674000043')}",
+        f"ARTISAN_TAX_NOTE={env.get('ARTISAN_TAX_NOTE', 'Montant en dirhams exonéré de la TVA (Art 91 - II - 1° du Code Général des Impôts)')}",
+        f"ARTISAN_WHATSAPP={env.get('ARTISAN_WHATSAPP', '+212 632 155 430')}",
+        f"ARTISAN_EMAIL={env.get('ARTISAN_EMAIL', 'tiguidda76@gmail.com')}",
         f"ARTISAN_INSTAGRAM={env.get('ARTISAN_INSTAGRAM', '')}",
+        f"ARTISAN_RIB={env.get('ARTISAN_RIB', '')}",
+        f"ARTISAN_SWIFT={env.get('ARTISAN_SWIFT', '')}",
     ]
     ENV_PATH.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return {"status": "saved", "google_places_configured": bool(env.get("GOOGLE_MAPS_API_KEY"))}
@@ -793,9 +826,12 @@ async def refresh_place_details(place_id: str):
 def generate_outreach(req: OutreachGenerateRequest):
     env = load_env_file()
     brand = env.get("ARTISAN_BRAND_NAME", "The Marrakech Collective")
-    whatsapp = env.get("ARTISAN_WHATSAPP", "[Your WhatsApp]")
-    email = env.get("ARTISAN_EMAIL", "[Your Email]")
-    ig = env.get("ARTISAN_INSTAGRAM", "[@yourhandle]")
+    legal_name = env.get("ARTISAN_LEGAL_NAME", "AUTO-ENTREPRENEUR : HASSAN TIGUIDDA")
+    whatsapp = env.get("ARTISAN_WHATSAPP", "+212 632 155 430")
+    email = env.get("ARTISAN_EMAIL", "tiguidda76@gmail.com")
+    ig = env.get("ARTISAN_INSTAGRAM", "")
+    ig_part = f" | IG: {ig}" if ig else ""
+    sig = f"Hassan Tiguidda — {brand} (Marrakech, Morocco)\n{legal_name} | ICE: {env.get('ARTISAN_ICE', '1161674000043')}\nWhatsApp / Tel: {whatsapp} | Email: {email}{ig_part}"
     cats_text = ", ".join(req.categories[:3]) if req.categories else "Moroccan handmade crafts"
     skus_line = f"\nHighlighted Catalogue Refs: {', '.join(req.selected_skus[:6])}" if req.selected_skus else ""
     focus = req.custom_focus or cats_text
@@ -813,7 +849,7 @@ def generate_outreach(req: OutreachGenerateRequest):
             f"• Prix direct atelier en EUR (€) et tarifs dégressifs sur volumes grossistes\n"
             f"• Expédition porte-à-porte vers l'Europe{skus_line}\n\n"
             f"Souhaitez-vous recevoir notre catalogue PDF organisé par catégorie ({cats_text}) ?\n\n"
-            f"Bien cordialement,\n{brand} — Marrakech, Maroc\nWhatsApp: {whatsapp} | Email: {email} | IG: {ig}"
+            f"Bien cordialement,\n{sig}"
         )
     elif lang == "es":
         subject = f"Artesano en Marrakech – {brand} (Artesanía marroquí directa, sin pedido mínimo)"
@@ -826,7 +862,7 @@ def generate_outreach(req: OutreachGenerateRequest):
             f"• Precios directos de taller en EUR (€) para pequeñas tiendas y mayoristas\n"
             f"• Envío puerta a puerta a {req.country}{skus_line}\n\n"
             f"¿Podemos enviaros nuestro catálogo en PDF con precios mayoristas?\n\n"
-            f"Un cordial saludo,\n{brand} — Marrakech, Marruecos\nWhatsApp: {whatsapp} | Email: {email}"
+            f"Un cordial saludo,\n{sig}"
         )
     elif lang == "de":
         subject = f"Direkt aus Marrakesch – {brand} (Marokkanisches Kunsthandwerk ohne Mindestbestellmenge)"
@@ -839,7 +875,7 @@ def generate_outreach(req: OutreachGenerateRequest):
             f"• Direkte Werkstattpreise in EUR (€) & individuelle Anfertigungen\n"
             f"• Zuverlässiger Tür-zu-Tür-Versand nach {req.country}{skus_line}\n\n"
             f"Dürfen wir Ihnen unseren aktuellen PDF-Katalog mit Händlerpreisen zusenden?\n\n"
-            f"Herzliche Grüße,\n{brand} — Marrakesch, Marokko\nWhatsApp: {whatsapp} | Email: {email}"
+            f"Herzliche Grüße,\n{sig}"
         )
     elif lang == "it":
         subject = f"Artigiano da Marrakech – {brand} (Artigianato marocchino diretto, nessun ordine minimo)"
@@ -851,7 +887,7 @@ def generate_outreach(req: OutreachGenerateRequest):
             f"• Nessun ordine minimo (No MOQ): perfetto per testare piccoli lotti o ordini all'ingrosso\n"
             f"• Prezzi diretti di laboratorio in EUR (€) e spedizione diretta in {req.country}{skus_line}\n\n"
             f"Possiamo inviarvi il nostro catalogo PDF per rivenditori?\n\n"
-            f"Cordiali saluti,\n{brand} — Marrakech, Marocco\nWhatsApp: {whatsapp} | Email: {email}"
+            f"Cordiali saluti,\n{sig}"
         )
     elif lang == "nl":
         subject = f"Direct uit Marrakech – {brand} (Marokkaans handwerk zonder minimale afname)"
@@ -863,7 +899,7 @@ def generate_outreach(req: OutreachGenerateRequest):
             f"• Geen minimale bestelhoeveelheid (No MOQ) – ideaal voor zowel boetieks als groothandel\n"
             f"• Directe atelierprijzen in EUR (€) met deur-tot-deur verzending naar {req.country}{skus_line}\n\n"
             f"Mogen wij u onze nieuwe PDF-catalogus met inkoopprijzen toesturen?\n\n"
-            f"Met vriendelijke groet,\n{brand} — Marrakech, Marokko\nWhatsApp: {whatsapp} | Email: {email}"
+            f"Met vriendelijke groet,\n{sig}"
         )
     else:
         subject = f"Direct from Marrakech Artisan – {brand} (Handmade Moroccan Crafts, No MOQ)"
@@ -877,7 +913,7 @@ def generate_outreach(req: OutreachGenerateRequest):
             f"• Direct Marrakech workshop pricing in EUR (€)\n"
             f"• Reliable door-to-door shipping to {req.country}{skus_line}\n\n"
             f"Would you like us to send our categorized PDF lookbook ({cats_text}) and wholesale sheet?\n\n"
-            f"Warm regards,\n{brand} — Marrakech, Morocco\nWhatsApp: {whatsapp} | Email: {email} | IG: {ig}"
+            f"Warm regards,\n{sig}"
         )
 
     return {"subject": subject, "body": body, "language": lang}

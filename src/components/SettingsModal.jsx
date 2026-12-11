@@ -3,9 +3,14 @@ import { X, KeyRound, ExternalLink, CheckCircle2, ShieldCheck, Save } from 'luci
 
 export default function SettingsModal({ apiBase, artisanProfile, googlePlacesConfigured, onClose, onSaved }) {
   const [apiKey, setApiKey] = useState('');
-  const [whatsapp, setWhatsapp] = useState(artisanProfile?.whatsapp || '');
-  const [email, setEmail] = useState(artisanProfile?.email || '');
+  const [legalName, setLegalName] = useState(artisanProfile?.legal_name || 'AUTO-ENTREPRENEUR : HASSAN TIGUIDDA');
+  const [address, setAddress] = useState(artisanProfile?.address || 'Les portes de Marrakech Zone 16 imm 118 app 03, Marrakech');
+  const [ice, setIce] = useState(artisanProfile?.ice || '1161674000043');
+  const [whatsapp, setWhatsapp] = useState(artisanProfile?.whatsapp || '+212 632 155 430');
+  const [email, setEmail] = useState(artisanProfile?.email || 'tiguidda76@gmail.com');
   const [instagram, setInstagram] = useState(artisanProfile?.instagram || '');
+  const [rib, setRib] = useState(artisanProfile?.rib || '');
+  const [swift, setSwift] = useState(artisanProfile?.swift || '');
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState('');
 
@@ -18,10 +23,15 @@ export default function SettingsModal({ apiBase, artisanProfile, googlePlacesCon
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          google_maps_api_key: apiKey,
+          google_maps_api_key: apiKey || null,
+          artisan_legal_name: legalName,
+          artisan_address: address,
+          artisan_ice: ice,
           artisan_whatsapp: whatsapp,
           artisan_email: email,
           artisan_instagram: instagram,
+          artisan_rib: rib,
+          artisan_swift: swift,
         }),
       });
       if (!resp.ok) throw new Error('Could not save settings');
@@ -118,18 +128,32 @@ export default function SettingsModal({ apiBase, artisanProfile, googlePlacesCon
 
           <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: 12, marginTop: 4 }}>
             <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--gold-light)', marginBottom: 10 }}>
-              The Marrakech Collective — Contact Signature (used in pitches & PDF lookbooks)
+              The Marrakech Collective — Official Auto-Entrepreneur & Payment Profile
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
               <div>
-                <label style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>WhatsApp Number</label>
+                <label style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>Legal Entity Name</label>
+                <input type="text" className="input-dark" style={{ width: '100%', marginTop: 4 }} value={legalName} onChange={(e) => setLegalName(e.target.value)} />
+              </div>
+              <div>
+                <label style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>ICE Number</label>
+                <input type="text" className="input-dark" style={{ width: '100%', marginTop: 4 }} value={ice} onChange={(e) => setIce(e.target.value)} />
+              </div>
+            </div>
+            <div style={{ marginTop: 10 }}>
+              <label style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>Workshop Address</label>
+              <input type="text" className="input-dark" style={{ width: '100%', marginTop: 4 }} value={address} onChange={(e) => setAddress(e.target.value)} />
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 10 }}>
+              <div>
+                <label style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>WhatsApp / Tel</label>
                 <input
                   type="text"
                   className="input-dark"
                   style={{ width: '100%', marginTop: 4 }}
                   value={whatsapp}
                   onChange={(e) => setWhatsapp(e.target.value)}
-                  placeholder="+212 6XX XXX XXX"
+                  placeholder="+212 632 155 430"
                 />
               </div>
               <div>
@@ -140,12 +164,22 @@ export default function SettingsModal({ apiBase, artisanProfile, googlePlacesCon
                   style={{ width: '100%', marginTop: 4 }}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="hello@marrakechcollective.com"
+                  placeholder="tiguidda76@gmail.com"
                 />
               </div>
             </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 10, marginTop: 10 }}>
+              <div>
+                <label style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>RIB (stored locally in .env only)</label>
+                <input type="text" className="input-dark" style={{ width: '100%', marginTop: 4 }} value={rib} onChange={(e) => setRib(e.target.value)} />
+              </div>
+              <div>
+                <label style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>SWIFT / BIC</label>
+                <input type="text" className="input-dark" style={{ width: '100%', marginTop: 4 }} value={swift} onChange={(e) => setSwift(e.target.value)} />
+              </div>
+            </div>
             <div style={{ marginTop: 10 }}>
-              <label style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>Instagram Handle</label>
+              <label style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>Instagram Handle (optional)</label>
               <input
                 type="text"
                 className="input-dark"
