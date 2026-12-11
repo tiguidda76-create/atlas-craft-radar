@@ -1,7 +1,8 @@
 import React, { useState, useRef } from 'react';
 import {
   Radar, Search, MapPin, Star, Globe, Phone, PlusCircle, Check,
-  AlertTriangle, KeyRound, ExternalLink, RefreshCw, Sparkles, Square
+  AlertTriangle, KeyRound, ExternalLink, RefreshCw, Sparkles, Square,
+  Mail, MessageSquare, Send
 } from 'lucide-react';
 
 const CRAFT_NICHES = [
@@ -55,6 +56,7 @@ export default function LivePlacesScanner({
   googlePlacesConfigured,
   onOpenSettings,
   onSaveProspect,
+  onOpenOutreach,
   savedPlaceIds,
 }) {
   const [selectedPreset, setSelectedPreset] = useState(EU_CITY_PRESETS[0]);
@@ -235,6 +237,38 @@ export default function LivePlacesScanner({
     } finally {
       setLoading(false);
     }
+  };
+
+  const buildQuickPitch = (place) => {
+    const lang = place._lang || selectedPreset.lang || 'en';
+    const country = place._country || (selectedPreset.country === 'Europe' ? 'Europe' : selectedPreset.country);
+    const cats = (place.suggested_categories || ['Moroccan handmade crafts']).slice(0, 3).join(', ');
+    const sig =
+      'Hassan Tiguidda — The Marrakech Collective (Marrakech, Morocco)\n' +
+      'Online Catalogue (150 pieces): https://marrakech-collective-catalogue.vercel.app\n' +
+      'AUTO-ENTREPRENEUR : HASSAN TIGUIDDA | ICE: 1161674000043\n' +
+      'WhatsApp / Tel: +212 632 155 430 | Email: tiguidda76@gmail.com';
+
+    if (lang === 'fr') {
+      return {
+        subject: 'Artisan à Marrakech – The Marrakech Collective',
+        body:
+          `Bonjour l'équipe de ${place.name},\n\n` +
+          `Nous apprécions beaucoup votre sélection (${cats}).\n\n` +
+          `Basés à Marrakech (The Marrakech Collective), nous fabriquons en direct de l'artisanat marocain fait main — sans aucun minimum de commande (No MOQ), avec tarifs atelier en EUR et livraison porte-à-porte vers ${country}.\n\n` +
+          `Vous pouvez découvrir notre catalogue en ligne ici : https://marrakech-collective-catalogue.vercel.app\n\n` +
+          `Bien cordialement,\n${sig}`,
+      };
+    }
+    return {
+      subject: 'Direct from Marrakech – The Marrakech Collective',
+      body:
+        `Hello ${place.name} Team,\n\n` +
+        `We admire your curated selection (${cats}).\n\n` +
+        `We are independent artisans in Marrakech (The Marrakech Collective), crafting authentic handmade Moroccan decor with No Minimum Order Quantity (No MOQ), direct EUR workshop pricing, and door-to-door shipping to ${country}.\n\n` +
+        `Explore our online catalogue here: https://marrakech-collective-catalogue.vercel.app\n\n` +
+        `Warm regards,\n${sig}`,
+    };
   };
 
   const handleSave = async (place) => {
@@ -540,41 +574,97 @@ export default function LivePlacesScanner({
                     </div>
                   </div>
 
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, borderTop: '1px solid var(--border-subtle)', paddingTop: 10 }}>
-                    <div style={{ display: 'flex', gap: 8 }}>
-                      {place.website && (
-                        <a href={place.website} target="_blank" rel="noreferrer" className="btn-ghost" style={{ padding: '5px 8px', textDecoration: 'none' }} title="Website">
-                          <Globe size={14} /> Web
-                        </a>
-                      )}
-                      {place.google_maps_uri && (
-                        <a href={place.google_maps_uri} target="_blank" rel="noreferrer" className="btn-ghost" style={{ padding: '5px 8px', textDecoration: 'none' }} title="Open in Google Maps">
-                          <MapPin size={14} /> Maps
-                        </a>
-                      )}
-                      {place.phone && (
-                        <span className="btn-ghost" style={{ padding: '5px 8px', cursor: 'default' }} title={place.phone}>
-                          <Phone size={13} />
-                        </span>
-                      )}
-                    </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8, borderTop: '1px solid var(--border-subtle)', paddingTop: 10 }}>
+                    {(() => {
+                      const pitch = buildQuickPitch(place);
+                      const cleanPhone = (place.phone || '').replace(/[^0-9]/g, '');
+                      const waHref = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(pitch.body)}`;
+                      const gmailHref = `https://mail.google.com/mail/?view=cm&fs=1&su=${encodeURIComponent(pitch.subject)}&body=${encodeURIComponent(pitch.body)}`;
+                      return (
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                          <a
+                            href={waHref}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="btn-secondary"
+                            style={{ padding: '5px 10px', fontSize: '0.75rem', textDecoration: 'none', borderColor: 'rgba(16,185,129,0.45)', color: '#6ee7b7', flex: 1 }}
+                            title={place.phone ? `WhatsApp ${place.phone}` : 'Open WhatsApp with pre-filled pitch'}
+                          >
+                            <MessageSquare size={13} /> WA Pitch
+                          </a>
+                          <a
+                            href={gmailHref}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="btn-secondary"
+                            style={{ padding: '5px 10px', fontSize: '0.75rem', textDecoration: 'none', borderColor: 'rgba(56,189,248,0.45)', color: '#7dd3fc', flex: 1 }}
+                            title="Open pre-filled Gmail compose"
+                          >
+                            <Mail size={13} /> Gmail Pitch
+                          </a>
+                          {onOpenOutreach && (
+                            <button
+                              className="btn-ghost"
+                              style={{ padding: '5px 9px', fontSize: '0.75rem', border: '1px solid var(--border-subtle)' }}
+                              onClick={() =>
+                                onOpenOutreach({
+                                  id: place.place_id,
+                                  name: place.name,
+                                  country: place._country || (selectedPreset.country === 'Europe' ? 'Europe' : selectedPreset.country),
+                                  city: place._city || '',
+                                  phone: place.phone || '',
+                                  email: '',
+                                  website: place.website || '',
+                                  language: place._lang || selectedPreset.lang || 'en',
+                                  categories: place.suggested_categories || ['Home Decor & Objects'],
+                                  focus_notes: place.primary_type || '',
+                                })
+                              }
+                              title="Customize language & attach catalogue items"
+                            >
+                              <Send size={12} /> Studio
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })()}
 
-                    <button
-                      className={isSaved ? 'btn-secondary' : 'btn-primary'}
-                      style={{ padding: '6px 12px', fontSize: '0.78rem' }}
-                      disabled={isSaved || savingId === place.place_id}
-                      onClick={() => handleSave(place)}
-                    >
-                      {isSaved ? (
-                        <>
-                          <Check size={14} /> Saved
-                        </>
-                      ) : (
-                        <>
-                          <PlusCircle size={14} /> Save to CRM
-                        </>
-                      )}
-                    </button>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <div style={{ display: 'flex', gap: 6 }}>
+                        {place.website && (
+                          <a href={place.website} target="_blank" rel="noreferrer" className="btn-ghost" style={{ padding: '5px 8px', textDecoration: 'none' }} title="Website">
+                            <Globe size={14} /> Web
+                          </a>
+                        )}
+                        {place.google_maps_uri && (
+                          <a href={place.google_maps_uri} target="_blank" rel="noreferrer" className="btn-ghost" style={{ padding: '5px 8px', textDecoration: 'none' }} title="Open in Google Maps">
+                            <MapPin size={14} /> Maps
+                          </a>
+                        )}
+                        {place.phone && (
+                          <span className="btn-ghost" style={{ padding: '5px 8px', cursor: 'default', fontSize: '0.73rem' }} title={place.phone}>
+                            <Phone size={12} />
+                          </span>
+                        )}
+                      </div>
+
+                      <button
+                        className={isSaved ? 'btn-secondary' : 'btn-primary'}
+                        style={{ padding: '6px 12px', fontSize: '0.77rem' }}
+                        disabled={isSaved || savingId === place.place_id}
+                        onClick={() => handleSave(place)}
+                      >
+                        {isSaved ? (
+                          <>
+                            <Check size={14} /> Saved
+                          </>
+                        ) : (
+                          <>
+                            <PlusCircle size={14} /> Save to CRM
+                          </>
+                        )}
+                      </button>
+                    </div>
                   </div>
                 </div>
               );

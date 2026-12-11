@@ -515,6 +515,7 @@ export default function App() {
               googlePlacesConfigured={googlePlacesConfigured}
               onOpenSettings={() => setShowSettings(true)}
               onSaveProspect={handleAddProspect}
+              onOpenOutreach={(lead) => setOutreachProspect(lead)}
               savedPlaceIds={savedPlaceIds}
             />
           )}
