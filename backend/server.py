@@ -12,6 +12,7 @@ import io
 import json
 import os
 import sqlite3
+import subprocess
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -576,6 +577,35 @@ def delete_catalogue_item(card_id: str):
         raise HTTPException(status_code=404, detail="Catalogue card not found")
     save_catalogue(new_items)
     return {"status": "deleted", "id": card_id, "remaining": len(new_items)}
+
+
+@app.post("/api/catalogue/publish-online")
+def publish_catalogue_online():
+    """Syncs catalogue.json and deploys the public showroom website live to Vercel."""
+    items = load_catalogue()
+    save_catalogue(items)
+    public_site_dir = BASE_DIR.parent.parent / "marrakech-collective-catalogue"
+    if not public_site_dir.exists():
+        raise HTTPException(status_code=404, detail="Public catalogue website folder not found.")
+
+    try:
+        proc = subprocess.run(
+            "vercel --prod --yes",
+            cwd=str(public_site_dir),
+            shell=True,
+            capture_output=True,
+            text=True,
+            timeout=180,
+        )
+        if proc.returncode != 0:
+            raise HTTPException(status_code=500, detail=proc.stderr or proc.stdout or "Vercel deploy failed")
+        return {
+            "status": "published",
+            "count": len(items),
+            "url": "https://marrakech-collective-catalogue.vercel.app",
+        }
+    except subprocess.TimeoutExpired:
+        raise HTTPException(status_code=504, detail="Vercel publish timed out.")
 
 
 # ---------------------------------------------------------------------------

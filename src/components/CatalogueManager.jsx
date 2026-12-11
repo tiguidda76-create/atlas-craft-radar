@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import {
   Plus, Search, Edit3, Trash2, Upload, Save, X, Download,
-  RotateCcw, Package, ExternalLink, CheckCircle2
+  RotateCcw, Package, ExternalLink, CheckCircle2, Rocket, RefreshCw
 } from 'lucide-react';
 
 const DEFAULT_CATEGORIES = [
@@ -29,6 +29,22 @@ export default function CatalogueManager({
   const [editingId, setEditingId] = useState(null);
   const [customCategory, setCustomCategory] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
+  const [publishing, setPublishing] = useState(false);
+
+  const handlePublishOnline = async () => {
+    setPublishing(true);
+    setStatusMsg('Publishing updated catalogue live to https://marrakech-collective-catalogue.vercel.app ... (takes ~40s)');
+    try {
+      const resp = await fetch('/api/catalogue/publish-online', { method: 'POST' });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.detail || 'Publish failed');
+      setStatusMsg(`Published! ${data.count} articles are now live at ${data.url}`);
+    } catch (err) {
+      setStatusMsg(`Publish note: ${err.message}. Run local START.bat (http://localhost:5173) to publish straight to Vercel in 1 click.`);
+    } finally {
+      setPublishing(false);
+    }
+  };
 
   const [form, setForm] = useState({
     title_en: '',
@@ -182,6 +198,17 @@ export default function CatalogueManager({
           </div>
 
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {backendOnline && (
+              <button
+                className="btn-primary"
+                style={{ background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)', color: '#052e16' }}
+                disabled={publishing}
+                onClick={handlePublishOnline}
+              >
+                {publishing ? <RefreshCw size={15} className="spin" /> : <Rocket size={15} />}
+                {publishing ? 'Publishing Online...' : 'Publish Live to Website'}
+              </button>
+            )}
             <a
               href="https://marrakech-collective-catalogue.vercel.app"
               target="_blank"
