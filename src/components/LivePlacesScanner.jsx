@@ -4,24 +4,39 @@ import {
   AlertTriangle, KeyRound, ExternalLink, RefreshCw, Sparkles
 } from 'lucide-react';
 
-const EU_CITY_PRESETS = [
-  { city: 'Paris', country: 'France', code: 'FR', lang: 'fr', query: 'boutique décoration marocaine artisanat Paris' },
-  { city: 'Marseille', country: 'France', code: 'FR', lang: 'fr', query: 'concept store décoration bohème artisanat Marseille' },
-  { city: 'Lyon', country: 'France', code: 'FR', lang: 'fr', query: 'boutique décoration ethnique tapis céramique Lyon' },
-  { city: 'London', country: 'United Kingdom', code: 'GB', lang: 'en', query: 'Moroccan homeware rugs ceramics boutique London' },
-  { city: 'Amsterdam', country: 'Netherlands', code: 'NL', lang: 'nl', query: 'Marokkaanse woonaccessoires boho interieur winkel Amsterdam' },
-  { city: 'Antwerp', country: 'Belgium', code: 'BE', lang: 'nl', query: 'boho interieur concept store keramiek tapijten Antwerpen' },
-  { city: 'Berlin', country: 'Germany', code: 'DE', lang: 'de', query: 'Marokkanische Deko Berberteppiche Keramik Boutique Berlin' },
-  { city: 'Munich', country: 'Germany', code: 'DE', lang: 'de', query: 'Boho Interior Konzeptstore Keramik Teppiche München' },
-  { city: 'Barcelona', country: 'Spain', code: 'ES', lang: 'es', query: 'tienda decoración marroquí artesanía boho Barcelona' },
-  { city: 'Madrid', country: 'Spain', code: 'ES', lang: 'es', query: 'tienda decoración artesanal cerámica lámparas Madrid' },
-  { city: 'Rome', country: 'Italy', code: 'IT', lang: 'it', query: 'negozio artigianato marocchino arredamento etnico Roma' },
-  { city: 'Milan', country: 'Italy', code: 'IT', lang: 'it', query: 'concept store arredamento artigianale ceramiche Milano' },
-  { city: 'Copenhagen', country: 'Denmark', code: 'DK', lang: 'en', query: 'Moroccan rugs ceramics home decor boutique Copenhagen' },
-  { city: 'Stockholm', country: 'Sweden', code: 'SE', lang: 'en', query: 'bohemian homeware handmade ceramics rugs boutique Stockholm' },
-  { city: 'Zurich', country: 'Switzerland', code: 'CH', lang: 'de', query: 'Berberteppiche Keramik Wohnaccessoires Boutique Zürich' },
-  { city: 'Lisbon', country: 'Portugal', code: 'PT', lang: 'en', query: 'artisan homeware ceramics rugs concept store Lisbon' },
+const CRAFT_NICHES = [
+  { id: 'concept', label: 'Boho & Artisan Concept Stores', templates: { fr: 'concept store décoration artisanale', en: 'artisan homeware concept store', nl: 'boho interieur concept store', de: 'Boho Interior Concept Store', es: 'concept store decoración artesanal', it: 'concept store arredamento artigianale' } },
+  { id: 'moroccan', label: 'Moroccan & Oriental Decor', templates: { fr: 'décoration marocaine artisanat', en: 'Moroccan home decor', nl: 'Marokkaanse woonaccessoires', de: 'Marokkanische Deko', es: 'decoración marroquí artesanía', it: 'artigianato marocchino arredamento' } },
+  { id: 'rugs', label: 'Rugs, Kilims & Textiles', templates: { fr: 'boutique tapis berbères kilim', en: 'handmade rugs kilim boutique', nl: 'berber tapijten winkel', de: 'Berberteppiche Boutique', es: 'tienda alfombras artesanales', it: 'negozio tappeti berberi artigianali' } },
+  { id: 'ceramics', label: 'Ceramics & Tableware', templates: { fr: 'boutique céramique artisanale vaisselle', en: 'handmade ceramics pottery shop', nl: 'handgemaakt keramiek winkel', de: 'handgemachte Keramik Boutique', es: 'tienda cerámica artesanal', it: 'negozio ceramiche artigianali' } },
+  { id: 'wholesale', label: 'Home Decor Wholesalers', templates: { fr: 'grossiste décoration maison', en: 'home decor wholesaler showroom', nl: 'groothandel woonaccessoires', de: 'Großhandel Wohnaccessoires Deko', es: 'mayorista decoración hogar', it: 'ingrosso arredamento casa' } },
 ];
+
+const EU_CITY_PRESETS = [
+  { city: 'Paris', country: 'France', code: 'FR', lang: 'fr' },
+  { city: 'Marseille', country: 'France', code: 'FR', lang: 'fr' },
+  { city: 'Lyon', country: 'France', code: 'FR', lang: 'fr' },
+  { city: 'Bordeaux', country: 'France', code: 'FR', lang: 'fr' },
+  { city: 'London', country: 'United Kingdom', code: 'GB', lang: 'en' },
+  { city: 'Amsterdam', country: 'Netherlands', code: 'NL', lang: 'nl' },
+  { city: 'Antwerp', country: 'Belgium', code: 'BE', lang: 'nl' },
+  { city: 'Brussels', country: 'Belgium', code: 'BE', lang: 'fr' },
+  { city: 'Berlin', country: 'Germany', code: 'DE', lang: 'de' },
+  { city: 'Munich', country: 'Germany', code: 'DE', lang: 'de' },
+  { city: 'Barcelona', country: 'Spain', code: 'ES', lang: 'es' },
+  { city: 'Madrid', country: 'Spain', code: 'ES', lang: 'es' },
+  { city: 'Rome', country: 'Italy', code: 'IT', lang: 'it' },
+  { city: 'Milan', country: 'Italy', code: 'IT', lang: 'it' },
+  { city: 'Copenhagen', country: 'Denmark', code: 'DK', lang: 'en' },
+  { city: 'Stockholm', country: 'Sweden', code: 'SE', lang: 'en' },
+  { city: 'Zurich', country: 'Switzerland', code: 'CH', lang: 'de' },
+  { city: 'Lisbon', country: 'Portugal', code: 'PT', lang: 'en' },
+];
+
+const buildPresetQuery = (preset, niche) => {
+  const base = niche.templates[preset.lang] || niche.templates.en;
+  return `${base} ${preset.city}`;
+};
 
 export default function LivePlacesScanner({
   apiBase,
@@ -30,8 +45,9 @@ export default function LivePlacesScanner({
   onSaveProspect,
   savedPlaceIds,
 }) {
-  const [query, setQuery] = useState(EU_CITY_PRESETS[0].query);
   const [selectedPreset, setSelectedPreset] = useState(EU_CITY_PRESETS[0]);
+  const [selectedNiche, setSelectedNiche] = useState(CRAFT_NICHES[0]);
+  const [query, setQuery] = useState(buildPresetQuery(EU_CITY_PRESETS[0], CRAFT_NICHES[0]));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [results, setResults] = useState([]);
@@ -186,10 +202,43 @@ export default function LivePlacesScanner({
           </div>
         )}
 
-        {/* City Preset Pills */}
+        {/* Niche Selector */}
         <div style={{ marginTop: 18 }}>
           <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 8 }}>
-            Quick European City Scans
+            1. Select Buyer Niche (High-Yield Queries)
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>
+            {CRAFT_NICHES.map((n) => {
+              const active = selectedNiche.id === n.id;
+              return (
+                <button
+                  key={n.id}
+                  onClick={() => {
+                    setSelectedNiche(n);
+                    setQuery(buildPresetQuery(selectedPreset, n));
+                  }}
+                  style={{
+                    padding: '6px 12px',
+                    borderRadius: 999,
+                    border: active ? '1px solid #38bdf8' : '1px solid rgba(148,163,184,0.2)',
+                    background: active ? 'rgba(56,189,248,0.16)' : 'rgba(255,255,255,0.03)',
+                    color: active ? '#7dd3fc' : 'var(--text-secondary)',
+                    fontSize: '0.79rem',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {n.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* City Preset Pills */}
+        <div style={{ marginTop: 14 }}>
+          <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 8 }}>
+            2. Select European City ({EU_CITY_PRESETS.length} Hubs × {CRAFT_NICHES.length} Niches = {EU_CITY_PRESETS.length * CRAFT_NICHES.length} Scans)
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>
             {EU_CITY_PRESETS.map((p) => {
@@ -199,7 +248,7 @@ export default function LivePlacesScanner({
                   key={p.city}
                   onClick={() => {
                     setSelectedPreset(p);
-                    setQuery(p.query);
+                    setQuery(buildPresetQuery(p, selectedNiche));
                   }}
                   style={{
                     padding: '6px 12px',
