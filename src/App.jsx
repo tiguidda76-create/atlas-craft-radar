@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Radar, Users, Package, Compass, Settings, Sparkles, CheckCircle2, WifiOff,
-  Bot, FileText, Activity, BookOpen, Sun, Moon, MessageSquare, Copy, Check, ExternalLink
+  Bot, FileText, Activity, BookOpen, Sun, Moon, MessageSquare, Copy, Check, ExternalLink, Edit3
 } from 'lucide-react';
 import SEED_PROSPECTS from './data/seed_prospects.json';
 import SEED_CATALOGUE from './data/catalogue.json';
@@ -9,6 +9,7 @@ import RadarAnalytics from './components/RadarAnalytics.jsx';
 import ProspectsCRM from './components/ProspectsCRM.jsx';
 import LivePlacesScanner from './components/LivePlacesScanner.jsx';
 import CatalogueStudio from './components/CatalogueStudio.jsx';
+import CatalogueManager from './components/CatalogueManager.jsx';
 import AiTeamHub from './components/AiTeamHub.jsx';
 import BillingStudio from './components/BillingStudio.jsx';
 import OperationsGuide from './components/OperationsGuide.jsx';
@@ -30,7 +31,16 @@ export default function App() {
     } catch {}
     return SEED_PROSPECTS;
   });
-  const [catalogue, setCatalogue] = useState(SEED_CATALOGUE);
+  const [catalogue, setCatalogue] = useState(() => {
+    try {
+      const saved = localStorage.getItem('atlas_craft_catalogue_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {}
+    return SEED_CATALOGUE;
+  });
   const [backendOnline, setBackendOnline] = useState(false);
   const [googlePlacesConfigured, setGooglePlacesConfigured] = useState(false);
   const [copiedWa, setCopiedWa] = useState(false);
@@ -90,6 +100,12 @@ export default function App() {
   }, [prospects]);
 
   useEffect(() => {
+    try {
+      localStorage.setItem('atlas_craft_catalogue_v1', JSON.stringify(catalogue));
+    } catch {}
+  }, [catalogue]);
+
+  useEffect(() => {
     loadBackendData();
   }, []);
 
@@ -141,25 +157,92 @@ export default function App() {
     }
   };
 
-  const handleUpdateCatalogueItem = async (cardId, updates) => {
-    setCatalogue((prev) =>
-      prev.map((c) =>
-        c.id === cardId
-          ? {
-              ...c,
-              ...updates,
-              price_display: updates.min_price_eur ? `From ${updates.min_price_eur} €` : c.price_display,
-            }
-          : c
-      )
-    );
+  const formatPriceDisplay = (minP, maxP) => {
+    if (minP != null && maxP != null && maxP > minP) return `${minP} € – ${maxP} €`;
+    if (minP != null) return `From ${minP} €`;
+    return 'On Request (No MOQ)';
+  };
+
+  const handleAddCatalogueItem = async (payload) => {
     if (backendOnline) {
-      await fetch(`${API_BASE}/api/catalogue/${cardId}`, {
+      const resp = await fetch(`${API_BASE}/api/catalogue`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        if (data.item) {
+          setCatalogue((prev) => [data.item, ...prev]);
+          return;
+        }
+      }
+    }
+    const nextIdx = Math.max(...catalogue.map((c) => c.index || 0), 0) + 1;
+    const localItem = {
+      id: `mc-${String(nextIdx).padStart(3, '0')}-${Date.now().toString().slice(-3)}`,
+      index: nextIdx,
+      card_number: payload.card_number || `N° ${nextIdx}`,
+      volume: 'The Marrakech Collective',
+      title_en: payload.title_en,
+      title_fr: (payload.title_fr || payload.title_en).toUpperCase(),
+      category: payload.category,
+      description: payload.description || `${payload.title_en}. Handcrafted in Marrakech. Available with No MOQ.`,
+      skus: payload.skus || [],
+      min_price_eur: payload.min_price_eur,
+      max_price_eur: payload.max_price_eur,
+      price_display: formatPriceDisplay(payload.min_price_eur, payload.max_price_eur),
+      web_image: payload.image_data_url || payload.web_image || '/catalogue/card-001.jpg',
+      has_ocr: false,
+    };
+    setCatalogue((prev) => [localItem, ...prev]);
+  };
+
+  const handleUpdateCatalogueItem = async (cardId, updates) => {
+    if (backendOnline) {
+      const resp = await fetch(`${API_BASE}/api/catalogue/${cardId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(updates),
       });
+      if (resp.ok) {
+        const data = await resp.json();
+        if (data.item) {
+          setCatalogue((prev) => prev.map((c) => (c.id === cardId ? data.item : c)));
+          return;
+        }
+      }
     }
+    setCatalogue((prev) =>
+      prev.map((c) => {
+        if (c.id !== cardId) return c;
+        const minP = updates.min_price_eur !== undefined ? updates.min_price_eur : c.min_price_eur;
+        const maxP = updates.max_price_eur !== undefined ? updates.max_price_eur : c.max_price_eur;
+        return {
+          ...c,
+          ...updates,
+          web_image: updates.image_data_url || updates.web_image || c.web_image,
+          price_display: formatPriceDisplay(minP, maxP),
+        };
+      })
+    );
+  };
+
+  const handleDeleteCatalogueItem = async (cardId) => {
+    setCatalogue((prev) => prev.filter((c) => c.id !== cardId));
+    setSelectedCatalogueIds((prev) => {
+      const next = new Set(prev);
+      next.delete(cardId);
+      return next;
+    });
+    if (backendOnline) {
+      await fetch(`${API_BASE}/api/catalogue/${cardId}`, { method: 'DELETE' });
+    }
+  };
+
+  const handleResetCatalogue = () => {
+    localStorage.removeItem('atlas_craft_catalogue_v1');
+    setCatalogue(SEED_CATALOGUE);
   };
 
   const toggleSelectCatalogue = (id) => {
@@ -191,7 +274,8 @@ export default function App() {
     prospects: 'Suivi Prospects — European B2B CRM',
     radar: 'Radar Pulse — European Opportunity Overview',
     aiteam: 'AI Team (24/7) — Hermes, Curator & Export Agents',
-    catalogue: 'The Marrakech Collective — 151 Categorized Crafts',
+    catalogue: 'The Marrakech Collective — Categorized Crafts',
+    manage_catalogue: 'Manage Catalogue — Add, Edit & Remove Articles',
     billing: 'Billing & Facturation — Auto-Entrepreneur Hassan Tiguidda',
     health: 'Alertes, Santé API & Daily Queue',
     guide: 'Guide Export Maroc → Europe & Scripts B2B',
@@ -251,6 +335,10 @@ export default function App() {
             <button className={`kw-nav-item ${activeTab === 'catalogue' ? 'active' : ''}`} onClick={() => setActiveTab('catalogue')}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><Package size={16} /> Craft Catalogue</span>
               <span className="badge badge-gold" style={{ fontSize: '0.62rem', padding: '1px 6px' }}>{catalogue.length}</span>
+            </button>
+            <button className={`kw-nav-item ${activeTab === 'manage_catalogue' ? 'active' : ''}`} onClick={() => setActiveTab('manage_catalogue')}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><Edit3 size={16} /> Edit Catalogue</span>
+              <span className="badge badge-sky" style={{ fontSize: '0.6rem', padding: '1px 6px' }}>+/-</span>
             </button>
             <a
               href="https://marrakech-collective-catalogue.vercel.app"
@@ -454,6 +542,17 @@ export default function App() {
               onClearSelection={() => setSelectedCatalogueIds(new Set())}
               onUpdateItem={handleUpdateCatalogueItem}
               artisanProfile={artisanProfile}
+            />
+          )}
+
+          {activeTab === 'manage_catalogue' && (
+            <CatalogueManager
+              catalogue={catalogue}
+              onAddArticle={handleAddCatalogueItem}
+              onUpdateArticle={handleUpdateCatalogueItem}
+              onDeleteArticle={handleDeleteCatalogueItem}
+              onResetCatalogue={handleResetCatalogue}
+              backendOnline={backendOnline}
             />
           )}
 

@@ -6,6 +6,7 @@ Designed for The Marrakech Collective (Direct-from-Marrakech B2B Crafts & No-MOQ
 
 from __future__ import annotations
 
+import base64
 import csv
 import io
 import json
@@ -247,12 +248,30 @@ class ProspectUpdate(BaseModel):
     last_contacted_at: Optional[str] = None
 
 
+class CatalogueCreate(BaseModel):
+    title_en: str
+    title_fr: str = ""
+    category: str = "Home Decor & Objects"
+    card_number: str = ""
+    min_price_eur: Optional[float] = None
+    max_price_eur: Optional[float] = None
+    skus: List[str] = Field(default_factory=list)
+    description: str = ""
+    image_data_url: Optional[str] = None
+    web_image: Optional[str] = None
+
+
 class CatalogueUpdate(BaseModel):
     title_fr: Optional[str] = None
     title_en: Optional[str] = None
     category: Optional[str] = None
+    card_number: Optional[str] = None
     min_price_eur: Optional[float] = None
+    max_price_eur: Optional[float] = None
+    skus: Optional[List[str]] = None
     description: Optional[str] = None
+    image_data_url: Optional[str] = None
+    web_image: Optional[str] = None
 
 
 class PlacesSearchRequest(BaseModel):
@@ -405,7 +424,40 @@ def load_catalogue() -> List[Dict[str, Any]]:
 
 
 def save_catalogue(items: List[Dict[str, Any]]) -> None:
-    CATALOGUE_PATH.write_text(json.dumps(items, indent=2, ensure_ascii=False), encoding="utf-8")
+    payload = json.dumps(items, indent=2, ensure_ascii=False)
+    CATALOGUE_PATH.write_text(payload, encoding="utf-8")
+    # Sync to frontend src/data and public showroom website if present
+    for target in [
+        BASE_DIR.parent / "src" / "data" / "catalogue.json",
+        BASE_DIR.parent.parent / "marrakech-collective-catalogue" / "src" / "data" / "catalogue.json",
+    ]:
+        if target.parent.exists():
+            target.write_text(payload, encoding="utf-8")
+
+
+def save_uploaded_craft_image(image_data_url: str, card_id: str) -> str:
+    """Decode a base64 data URL and save into public/catalogue (and public showroom)."""
+    if not image_data_url or not image_data_url.startswith("data:image/"):
+        return ""
+    header, b64_data = image_data_url.split(",", 1)
+    ext = "png" if "png" in header else ("webp" if "webp" in header else "jpg")
+    raw_bytes = base64.b64decode(b64_data)
+    filename = f"{card_id}-{uuid.uuid4().hex[:6]}.{ext}"
+    for pub_dir in [
+        BASE_DIR.parent / "public" / "catalogue",
+        BASE_DIR.parent.parent / "marrakech-collective-catalogue" / "public" / "catalogue",
+    ]:
+        if pub_dir.exists():
+            (pub_dir / filename).write_bytes(raw_bytes)
+    return f"/catalogue/{filename}"
+
+
+def format_price_display(min_p: Optional[float], max_p: Optional[float]) -> str:
+    if min_p is not None and max_p is not None and max_p > min_p:
+        return f"{int(min_p) if min_p == int(min_p) else min_p} € – {int(max_p) if max_p == int(max_p) else max_p} €"
+    if min_p is not None:
+        return f"From {int(min_p) if min_p == int(min_p) else min_p} €"
+    return "On Request (No MOQ)"
 
 
 @app.get("/api/catalogue")
@@ -448,6 +500,40 @@ def get_catalogue(
     }
 
 
+@app.post("/api/catalogue")
+def create_catalogue_item(payload: CatalogueCreate):
+    items = load_catalogue()
+    next_idx = max((int(i.get("index", 0)) for i in items), default=0) + 1
+    card_id = f"mc-{next_idx:03d}"
+    web_image = payload.web_image or "/catalogue/card-001.jpg"
+    if payload.image_data_url:
+        saved_path = save_uploaded_craft_image(payload.image_data_url, card_id)
+        if saved_path:
+            web_image = saved_path
+
+    new_item = {
+        "id": card_id,
+        "index": next_idx,
+        "card_number": payload.card_number.strip() or f"N° {next_idx}",
+        "volume": "The Marrakech Collective",
+        "title_fr": (payload.title_fr or payload.title_en).strip().upper(),
+        "title_en": payload.title_en.strip(),
+        "category": payload.category.strip() or "Home Decor & Objects",
+        "description": payload.description.strip()
+        or f"{payload.title_en.strip()}. Handcrafted in Marrakech. Available with no minimum order quantity (No MOQ) or wholesale bulk.",
+        "skus": [s.strip() for s in payload.skus if s.strip()],
+        "min_price_eur": payload.min_price_eur,
+        "max_price_eur": payload.max_price_eur,
+        "price_display": format_price_display(payload.min_price_eur, payload.max_price_eur),
+        "web_image": web_image,
+        "source_filename": web_image.split("/")[-1],
+        "has_ocr": False,
+    }
+    items.insert(0, new_item)
+    save_catalogue(items)
+    return {"status": "created", "item": new_item}
+
+
 @app.patch("/api/catalogue/{card_id}")
 def update_catalogue_item(card_id: str, payload: CatalogueUpdate):
     items = load_catalogue()
@@ -459,13 +545,37 @@ def update_catalogue_item(card_id: str, payload: CatalogueUpdate):
                 item["title_en"] = payload.title_en
             if payload.category is not None:
                 item["category"] = payload.category
+            if payload.card_number is not None:
+                item["card_number"] = payload.card_number
             if payload.min_price_eur is not None:
                 item["min_price_eur"] = payload.min_price_eur
+            if payload.max_price_eur is not None:
+                item["max_price_eur"] = payload.max_price_eur
+            if payload.min_price_eur is not None or payload.max_price_eur is not None:
+                item["price_display"] = format_price_display(item.get("min_price_eur"), item.get("max_price_eur"))
+            if payload.skus is not None:
+                item["skus"] = payload.skus
             if payload.description is not None:
                 item["description"] = payload.description
+            if payload.image_data_url:
+                saved_path = save_uploaded_craft_image(payload.image_data_url, card_id)
+                if saved_path:
+                    item["web_image"] = saved_path
+            elif payload.web_image is not None:
+                item["web_image"] = payload.web_image
             save_catalogue(items)
             return {"status": "updated", "item": item}
     raise HTTPException(status_code=404, detail="Catalogue card not found")
+
+
+@app.delete("/api/catalogue/{card_id}")
+def delete_catalogue_item(card_id: str):
+    items = load_catalogue()
+    new_items = [i for i in items if i.get("id") != card_id]
+    if len(new_items) == len(items):
+        raise HTTPException(status_code=404, detail="Catalogue card not found")
+    save_catalogue(new_items)
+    return {"status": "deleted", "id": card_id, "remaining": len(new_items)}
 
 
 # ---------------------------------------------------------------------------
