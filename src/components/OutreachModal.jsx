@@ -28,12 +28,12 @@ function buildOfflinePitch(prospect, lang, selectedItems, artisanProfile) {
 
   if (lang === 'fr') {
     return {
-      subject: `Artisan à Marrakech – ${brand} (Artisanat marocain en direct, sans minimum de commande)`,
+      subject: `Artisan à Marrakech – ${brand}`,
       body: `Bonjour l'équipe de ${prospect.name},\n\nNous admirons beaucoup votre sélection autour de : ${cats}.\n\nBasés directement à Marrakech (${brand}), nous réalisons de l'artisanat marocain authentique fait main (plateaux bois & zellige, luminaires en fibre naturelle, vannerie & cabas, mobilier beldi, miroirs, céramique et textiles).\n\n• Aucun minimum de commande (No MOQ) : petites quantités test ou volumes grossistes\n• Tarifs directs atelier en EUR (€) et fabrication sur-mesure\n• Livraison porte-à-porte vers ${prospect.country}${skuNote}\n\nSouhaitez-vous recevoir notre catalogue PDF organisé par catégorie ?\n\nBien cordialement,\n${sig}`,
     };
   }
   return {
-    subject: `Direct from Marrakech Artisan – ${brand} (Moroccan Crafts, No MOQ)`,
+    subject: `Direct from Marrakech – ${brand}`,
     body: `Hello ${prospect.name} Team,\n\nWe love the curated selection at ${prospect.name}, especially your focus on ${cats}.\n\nWe are artisans based directly in Marrakech (${brand}), producing authentic handmade Moroccan crafts (wooden & zellige trays, natural fiber & brass lighting, handwoven straw bags, beldi furniture, mirrors, ceramics, and rugs).\n\n• No Minimum Order Quantity (No MOQ) — test small batches, order custom pieces, or scale to bulk wholesale\n• Direct Marrakech workshop pricing in EUR (€)\n• Door-to-door shipping to ${prospect.country}${skuNote}\n\nWould you like us to send our categorized PDF lookbook and EUR price sheet?\n\nWarm regards,\n${sig}`,
   };
 }
@@ -47,6 +47,7 @@ export default function OutreachModal({
   onMarkStage,
 }) {
   const [lang, setLang] = useState(prospect.language || 'en');
+  const [recipientEmail, setRecipientEmail] = useState(prospect.email || '');
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
   const [copied, setCopied] = useState(false);
@@ -93,7 +94,8 @@ export default function OutreachModal({
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const mailtoUrl = `mailto:${encodeURIComponent(prospect.email || '')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(recipientEmail.trim())}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  const mailtoUrl = `mailto:${encodeURIComponent(recipientEmail.trim())}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
   const cleanPhone = (prospect.phone || '').replace(/[^0-9]/g, '');
   const waUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(body)}`;
 
@@ -139,13 +141,33 @@ export default function OutreachModal({
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <label style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-muted)' }}>Subject Line</label>
-          <input
-            type="text"
-            className="input-dark"
-            value={subject}
-            onChange={(e) => setSubject(e.target.value)}
-          />
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.4fr', gap: 10 }}>
+            <div>
+              <label style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>
+                Recipient Email (optional)
+              </label>
+              <input
+                type="email"
+                className="input-dark"
+                style={{ width: '100%' }}
+                value={recipientEmail}
+                onChange={(e) => setRecipientEmail(e.target.value)}
+                placeholder="contact@boutique.com"
+              />
+            </div>
+            <div>
+              <label style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>
+                Subject Line
+              </label>
+              <input
+                type="text"
+                className="input-dark"
+                style={{ width: '100%' }}
+                value={subject}
+                onChange={(e) => setSubject(e.target.value)}
+              />
+            </div>
+          </div>
 
           <label style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-muted)', marginTop: 4 }}>
             Message Body {loading ? '(generating...)' : ''}
@@ -165,8 +187,11 @@ export default function OutreachModal({
               {copied ? <Check size={15} color="#10b981" /> : <Copy size={15} />}
               {copied ? 'Copied!' : 'Copy Pitch'}
             </button>
-            <a href={mailtoUrl} className="btn-secondary" style={{ textDecoration: 'none' }}>
-              <Mail size={15} /> Open Email
+            <a href={gmailUrl} target="_blank" rel="noreferrer" className="btn-secondary" style={{ textDecoration: 'none' }}>
+              <Mail size={15} /> Open in Gmail
+            </a>
+            <a href={mailtoUrl} className="btn-ghost" style={{ textDecoration: 'none', border: '1px solid var(--border-subtle)' }} title="Open default desktop mail app">
+              Mail App
             </a>
             <a href={waUrl} target="_blank" rel="noreferrer" className="btn-secondary" style={{ textDecoration: 'none' }}>
               <MessageSquare size={15} /> WhatsApp

@@ -838,7 +838,7 @@ def generate_outreach(req: OutreachGenerateRequest):
 
     lang = (req.language or "en").lower()
     if lang == "fr":
-        subject = f"Artisan à Marrakech – {brand} (Artisanat marocain en direct, sans minimum de commande)"
+        subject = f"Artisan à Marrakech – {brand}"
         body = (
             f"Bonjour l'équipe de {req.prospect_name},\n\n"
             f"Nous apprécions beaucoup la sélection de {req.prospect_name}, notamment autour de : {focus}.\n\n"
@@ -852,7 +852,7 @@ def generate_outreach(req: OutreachGenerateRequest):
             f"Bien cordialement,\n{sig}"
         )
     elif lang == "es":
-        subject = f"Artesano en Marrakech – {brand} (Artesanía marroquí directa, sin pedido mínimo)"
+        subject = f"Artesano en Marrakech – {brand}"
         body = (
             f"Hola equipo de {req.prospect_name},\n\n"
             f"Nos encanta vuestra selección en {req.prospect_name}, especialmente en {focus}.\n\n"
@@ -865,7 +865,7 @@ def generate_outreach(req: OutreachGenerateRequest):
             f"Un cordial saludo,\n{sig}"
         )
     elif lang == "de":
-        subject = f"Direkt aus Marrakesch – {brand} (Marokkanisches Kunsthandwerk ohne Mindestbestellmenge)"
+        subject = f"Direkt aus Marrakesch – {brand}"
         body = (
             f"Hallo Team von {req.prospect_name},\n\n"
             f"uns gefällt Ihre kuratierte Auswahl bei {req.prospect_name} sehr – besonders im Bereich {focus}.\n\n"
@@ -878,7 +878,7 @@ def generate_outreach(req: OutreachGenerateRequest):
             f"Herzliche Grüße,\n{sig}"
         )
     elif lang == "it":
-        subject = f"Artigiano da Marrakech – {brand} (Artigianato marocchino diretto, nessun ordine minimo)"
+        subject = f"Artigiano da Marrakech – {brand}"
         body = (
             f"Buongiorno team di {req.prospect_name},\n\n"
             f"apprezziamo molto la selezione di {req.prospect_name}, in particolare per {focus}.\n\n"
@@ -890,7 +890,7 @@ def generate_outreach(req: OutreachGenerateRequest):
             f"Cordiali saluti,\n{sig}"
         )
     elif lang == "nl":
-        subject = f"Direct uit Marrakech – {brand} (Marokkaans handwerk zonder minimale afname)"
+        subject = f"Direct uit Marrakech – {brand}"
         body = (
             f"Hallo team van {req.prospect_name},\n\n"
             f"wat een prachtige collectie bij {req.prospect_name}, vooral op het gebied van {focus}.\n\n"
@@ -902,7 +902,7 @@ def generate_outreach(req: OutreachGenerateRequest):
             f"Met vriendelijke groet,\n{sig}"
         )
     else:
-        subject = f"Direct from Marrakech Artisan – {brand} (Handmade Moroccan Crafts, No MOQ)"
+        subject = f"Direct from Marrakech – {brand}"
         body = (
             f"Hello {req.prospect_name} Team,\n\n"
             f"We admire the curated collection at {req.prospect_name}, especially your focus on {focus}.\n\n"
