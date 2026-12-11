@@ -1,0 +1,178 @@
+import React, { useState } from 'react';
+import { X, KeyRound, ExternalLink, CheckCircle2, ShieldCheck, Save } from 'lucide-react';
+
+export default function SettingsModal({ apiBase, artisanProfile, googlePlacesConfigured, onClose, onSaved }) {
+  const [apiKey, setApiKey] = useState('');
+  const [whatsapp, setWhatsapp] = useState(artisanProfile?.whatsapp || '');
+  const [email, setEmail] = useState(artisanProfile?.email || '');
+  const [instagram, setInstagram] = useState(artisanProfile?.instagram || '');
+  const [saving, setSaving] = useState(false);
+  const [msg, setMsg] = useState('');
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    setMsg('');
+    try {
+      const resp = await fetch(`${apiBase}/api/config/api-key`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          google_maps_api_key: apiKey,
+          artisan_whatsapp: whatsapp,
+          artisan_email: email,
+          artisan_instagram: instagram,
+        }),
+      });
+      if (!resp.ok) throw new Error('Could not save settings');
+      setMsg('Saved locally to backend/.env! Live Places Radar is ready.');
+      onSaved();
+    } catch (err) {
+      setMsg(`Error: ${err.message}. Make sure backend is running on port 8095.`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div
+        className="glass-card"
+        style={{ width: '100%', maxWidth: 620, maxHeight: '92vh', overflowY: 'auto', padding: 24 }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <KeyRound size={20} color="#e6a15c" />
+            <h3 style={{ fontSize: '1.15rem', fontWeight: 800 }}>API Keys & Marrakech Artisan Profile</h3>
+          </div>
+          <button className="btn-ghost" onClick={onClose}>
+            <X size={18} />
+          </button>
+        </div>
+
+        {/* Google Places API Key Setup Guide */}
+        <div
+          className="glass-panel"
+          style={{ padding: 15, marginBottom: 18, borderColor: 'rgba(56, 189, 248, 0.28)' }}
+        >
+          <div style={{ fontWeight: 700, fontSize: '0.9rem', color: '#7dd3fc', marginBottom: 6 }}>
+            How to Get Your Google Places API (New) Key
+          </div>
+          <ol style={{ paddingLeft: 18, fontSize: '0.81rem', color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', gap: 5 }}>
+            <li>
+              <strong>Fast Prototyping (No Billing Card):</strong> Open{' '}
+              <a
+                href="https://mapsplatform.google.com/maps-demo-key?utm_campaign=gmp_git_agentskills_v1"
+                target="_blank"
+                rel="noreferrer"
+                style={{ color: '#e6a15c' }}
+              >
+                Maps Demo Key <ExternalLink size={11} style={{ display: 'inline' }} />
+              </a>
+              , sign in with Google, accept Demo Terms, and copy your key.
+            </li>
+            <li>
+              <strong>Production Scale (1,000s of Scans):</strong> Create a key in{' '}
+              <a
+                href="https://console.cloud.google.com/google/maps-apis/credentials?utm_campaign=gmp_git_agentskills_v1"
+                target="_blank"
+                rel="noreferrer"
+                style={{ color: '#e6a15c' }}
+              >
+                Google Cloud Console <ExternalLink size={11} style={{ display: 'inline' }} />
+              </a>
+              , enable <strong>Places API (New)</strong>, and restrict your key via{' '}
+              <a
+                href="https://docs.cloud.google.com/api-keys/docs/add-restrictions-api-keys?utm_campaign=gmp_git_agentskills_v1"
+                target="_blank"
+                rel="noreferrer"
+                style={{ color: '#7dd3fc' }}
+              >
+                API Key Restrictions
+              </a>
+              .
+            </li>
+          </ol>
+        </div>
+
+        <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div>
+            <label style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', fontWeight: 600, marginBottom: 5 }}>
+              <span>GOOGLE_MAPS_API_KEY</span>
+              {googlePlacesConfigured && (
+                <span style={{ color: '#10b981', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <CheckCircle2 size={13} /> Configured
+                </span>
+              )}
+            </label>
+            <input
+              type="password"
+              className="input-dark"
+              style={{ width: '100%' }}
+              value={apiKey}
+              onChange={(e) => setApiKey(e.target.value)}
+              placeholder={googlePlacesConfigured ? 'Enter new key to replace existing key...' : 'Paste AIza... key here'}
+            />
+          </div>
+
+          <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: 12, marginTop: 4 }}>
+            <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--gold-light)', marginBottom: 10 }}>
+              The Marrakech Collective — Contact Signature (used in pitches & PDF lookbooks)
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <div>
+                <label style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>WhatsApp Number</label>
+                <input
+                  type="text"
+                  className="input-dark"
+                  style={{ width: '100%', marginTop: 4 }}
+                  value={whatsapp}
+                  onChange={(e) => setWhatsapp(e.target.value)}
+                  placeholder="+212 6XX XXX XXX"
+                />
+              </div>
+              <div>
+                <label style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>Business Email</label>
+                <input
+                  type="email"
+                  className="input-dark"
+                  style={{ width: '100%', marginTop: 4 }}
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="hello@marrakechcollective.com"
+                />
+              </div>
+            </div>
+            <div style={{ marginTop: 10 }}>
+              <label style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>Instagram Handle</label>
+              <input
+                type="text"
+                className="input-dark"
+                style={{ width: '100%', marginTop: 4 }}
+                value={instagram}
+                onChange={(e) => setInstagram(e.target.value)}
+                placeholder="@themarrakechcollective"
+              />
+            </div>
+          </div>
+
+          {msg && (
+            <div style={{ fontSize: '0.82rem', color: msg.startsWith('Error') ? '#fca5a5' : '#6ee7b7' }}>
+              {msg}
+            </div>
+          )}
+
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
+            <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+              <ShieldCheck size={14} color="#10b981" /> Stored locally in backend/.env (gitignored)
+            </span>
+            <button type="submit" className="btn-primary" disabled={saving}>
+              <Save size={15} /> {saving ? 'Saving...' : 'Save Configuration'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

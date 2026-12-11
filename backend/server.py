@@ -1,0 +1,889 @@
+"""
+Atlas Craft Radar — Backend API Server
+Powered by FastAPI + SQLite + Google Places API (New) Live Proxy
+Designed for The Marrakech Collective (Direct-from-Marrakech B2B Crafts & No-MOQ Wholesale)
+"""
+
+from __future__ import annotations
+
+import csv
+import io
+import json
+import os
+import sqlite3
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+import httpx
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+
+BASE_DIR = Path(__file__).parent
+DATA_DIR = BASE_DIR / "data"
+DB_PATH = DATA_DIR / "atlas_craft_radar.db"
+ENV_PATH = BASE_DIR / ".env"
+SEED_PROSPECTS_PATH = DATA_DIR / "seed_prospects.json"
+CATALOGUE_PATH = DATA_DIR / "catalogue.json"
+
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+
+
+def load_env_file() -> Dict[str, str]:
+    env_map: Dict[str, str] = {}
+    if ENV_PATH.exists():
+        for raw in ENV_PATH.read_text(encoding="utf-8").splitlines():
+            line = raw.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            env_map[k.strip()] = v.strip().strip('"').strip("'")
+    for key in [
+        "GOOGLE_MAPS_API_KEY",
+        "ALLOWED_ORIGINS",
+        "ARTISAN_BRAND_NAME",
+        "ARTISAN_CITY",
+        "ARTISAN_WHATSAPP",
+        "ARTISAN_EMAIL",
+        "ARTISAN_INSTAGRAM",
+    ]:
+        if os.environ.get(key):
+            env_map[key] = os.environ[key]
+    return env_map
+
+
+def get_google_maps_api_key() -> str:
+    return load_env_file().get("GOOGLE_MAPS_API_KEY", "").strip()
+
+
+def get_allowed_origins() -> List[str]:
+    raw = load_env_file().get(
+        "ALLOWED_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173",
+    )
+    return [o.strip() for o in raw.split(",") if o.strip()]
+
+
+app = FastAPI(
+    title="Atlas Craft Radar API",
+    description="B2B European Moroccan Crafts Discovery Radar + Categorized Digital Catalogue for The Marrakech Collective",
+    version="1.0.0",
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=get_allowed_origins() + ["*"],
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["*"],
+)
+
+
+# ---------------------------------------------------------------------------
+# SQLite Database Layer (Prospects CRM + Activity Logs)
+# ---------------------------------------------------------------------------
+
+def get_conn() -> sqlite3.Connection:
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def init_db() -> None:
+    conn = get_conn()
+    cur = conn.cursor()
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS prospects (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            country TEXT NOT NULL,
+            city TEXT DEFAULT '',
+            client_type TEXT DEFAULT 'Physical Boutique',
+            website TEXT DEFAULT '',
+            email TEXT DEFAULT '',
+            phone TEXT DEFAULT '',
+            instagram TEXT DEFAULT '',
+            place_id TEXT DEFAULT '',
+            google_maps_uri TEXT DEFAULT '',
+            categories_json TEXT DEFAULT '[]',
+            focus_notes TEXT DEFAULT '',
+            fit_score INTEGER DEFAULT 80,
+            language TEXT DEFAULT 'en',
+            stage TEXT DEFAULT 'New',
+            source TEXT DEFAULT 'Manual',
+            notes TEXT DEFAULT '',
+            last_contacted_at TEXT DEFAULT '',
+            created_at TEXT NOT NULL
+        )
+        """
+    )
+    conn.commit()
+
+    # Seed verified European prospects if table is empty
+    cur.execute("SELECT COUNT(*) FROM prospects")
+    count = cur.fetchone()[0]
+    if count == 0 and SEED_PROSPECTS_PATH.exists():
+        seeds = json.loads(SEED_PROSPECTS_PATH.read_text(encoding="utf-8-sig"))
+        now = datetime.now(timezone.utc).isoformat()
+        for s in seeds:
+            cur.execute(
+                """
+                INSERT OR IGNORE INTO prospects (
+                    id, name, country, city, client_type, website, email, phone,
+                    instagram, place_id, google_maps_uri, categories_json,
+                    focus_notes, fit_score, language, stage, source, notes, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    s.get("id") or f"lead-{uuid.uuid4().hex[:8]}",
+                    s["name"],
+                    s.get("country", "Europe"),
+                    s.get("city", ""),
+                    s.get("client_type", "Physical Boutique"),
+                    s.get("website", ""),
+                    s.get("email", ""),
+                    s.get("phone", ""),
+                    s.get("instagram", ""),
+                    s.get("place_id", ""),
+                    s.get("google_maps_uri", ""),
+                    json.dumps(s.get("categories", []), ensure_ascii=False),
+                    s.get("focus_notes", ""),
+                    int(s.get("fit_score", 85)),
+                    s.get("language", "en"),
+                    s.get("stage", "New"),
+                    s.get("source", "Verified EU Directory"),
+                    s.get("notes", ""),
+                    now,
+                ),
+            )
+        conn.commit()
+    conn.close()
+
+
+def row_to_prospect(row: sqlite3.Row) -> Dict[str, Any]:
+    d = dict(row)
+    try:
+        d["categories"] = json.loads(d.pop("categories_json", "[]") or "[]")
+    except Exception:
+        d["categories"] = []
+    return d
+
+
+init_db()
+
+
+# ---------------------------------------------------------------------------
+# Pydantic Schemas
+# ---------------------------------------------------------------------------
+
+class ProspectCreate(BaseModel):
+    name: str
+    country: str = "France"
+    city: str = ""
+    client_type: str = "Physical Boutique"
+    website: str = ""
+    email: str = ""
+    phone: str = ""
+    instagram: str = ""
+    place_id: str = ""
+    google_maps_uri: str = ""
+    categories: List[str] = Field(default_factory=list)
+    focus_notes: str = ""
+    fit_score: int = 85
+    language: str = "en"
+    stage: str = "New"
+    source: str = "Manual"
+    notes: str = ""
+
+
+class ProspectUpdate(BaseModel):
+    name: Optional[str] = None
+    country: Optional[str] = None
+    city: Optional[str] = None
+    client_type: Optional[str] = None
+    website: Optional[str] = None
+    email: Optional[str] = None
+    phone: Optional[str] = None
+    instagram: Optional[str] = None
+    categories: Optional[List[str]] = None
+    focus_notes: Optional[str] = None
+    fit_score: Optional[int] = None
+    language: Optional[str] = None
+    stage: Optional[str] = None
+    notes: Optional[str] = None
+    last_contacted_at: Optional[str] = None
+
+
+class CatalogueUpdate(BaseModel):
+    title_fr: Optional[str] = None
+    title_en: Optional[str] = None
+    category: Optional[str] = None
+    min_price_eur: Optional[float] = None
+    description: Optional[str] = None
+
+
+class PlacesSearchRequest(BaseModel):
+    query: str
+    country_code: Optional[str] = None
+    language_code: str = "en"
+    page_size: int = Field(default=12, ge=1, le=20)
+    page_token: Optional[str] = None
+
+
+class ApiKeyConfigRequest(BaseModel):
+    google_maps_api_key: str
+    artisan_whatsapp: Optional[str] = None
+    artisan_email: Optional[str] = None
+    artisan_instagram: Optional[str] = None
+
+
+class OutreachGenerateRequest(BaseModel):
+    prospect_name: str
+    country: str
+    language: str = "en"
+    categories: List[str] = Field(default_factory=list)
+    selected_skus: List[str] = Field(default_factory=list)
+    custom_focus: str = ""
+
+
+# ---------------------------------------------------------------------------
+# Health & Configuration Endpoints
+# ---------------------------------------------------------------------------
+
+@app.get("/api/health")
+def health():
+    env = load_env_file()
+    key = env.get("GOOGLE_MAPS_API_KEY", "").strip()
+    return {
+        "status": "ok",
+        "service": "Atlas Craft Radar API",
+        "google_places_configured": bool(key),
+        "google_places_key_preview": f"{key[:6]}...{key[-4:]}" if len(key) > 12 else ("configured" if key else ""),
+        "artisan_profile": {
+            "brand": env.get("ARTISAN_BRAND_NAME", "The Marrakech Collective"),
+            "city": env.get("ARTISAN_CITY", "Marrakech, Morocco"),
+            "whatsapp": env.get("ARTISAN_WHATSAPP", ""),
+            "email": env.get("ARTISAN_EMAIL", ""),
+            "instagram": env.get("ARTISAN_INSTAGRAM", ""),
+        },
+    }
+
+
+@app.post("/api/config/api-key")
+def save_api_key(payload: ApiKeyConfigRequest):
+    """Save Google Maps Platform API key & artisan contact info to local backend/.env."""
+    env = load_env_file()
+    if payload.google_maps_api_key is not None:
+        env["GOOGLE_MAPS_API_KEY"] = payload.google_maps_api_key.strip()
+    if payload.artisan_whatsapp is not None:
+        env["ARTISAN_WHATSAPP"] = payload.artisan_whatsapp.strip()
+    if payload.artisan_email is not None:
+        env["ARTISAN_EMAIL"] = payload.artisan_email.strip()
+    if payload.artisan_instagram is not None:
+        env["ARTISAN_INSTAGRAM"] = payload.artisan_instagram.strip()
+
+    lines = [
+        "# Atlas Craft Radar local environment configuration (never commit to Git)",
+        f"GOOGLE_MAPS_API_KEY={env.get('GOOGLE_MAPS_API_KEY', '')}",
+        f"ALLOWED_ORIGINS={env.get('ALLOWED_ORIGINS', 'http://localhost:5173,http://127.0.0.1:5173')}",
+        f"ARTISAN_BRAND_NAME={env.get('ARTISAN_BRAND_NAME', 'The Marrakech Collective')}",
+        f"ARTISAN_CITY={env.get('ARTISAN_CITY', 'Marrakech, Morocco')}",
+        f"ARTISAN_WHATSAPP={env.get('ARTISAN_WHATSAPP', '')}",
+        f"ARTISAN_EMAIL={env.get('ARTISAN_EMAIL', '')}",
+        f"ARTISAN_INSTAGRAM={env.get('ARTISAN_INSTAGRAM', '')}",
+    ]
+    ENV_PATH.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return {"status": "saved", "google_places_configured": bool(env.get("GOOGLE_MAPS_API_KEY"))}
+
+
+# ---------------------------------------------------------------------------
+# Catalogue Endpoints (151 Categorized Cards of The Marrakech Collective)
+# ---------------------------------------------------------------------------
+
+def load_catalogue() -> List[Dict[str, Any]]:
+    if not CATALOGUE_PATH.exists():
+        return []
+    return json.loads(CATALOGUE_PATH.read_text(encoding="utf-8-sig"))
+
+
+def save_catalogue(items: List[Dict[str, Any]]) -> None:
+    CATALOGUE_PATH.write_text(json.dumps(items, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
+@app.get("/api/catalogue")
+def get_catalogue(
+    category: Optional[str] = None,
+    q: Optional[str] = None,
+    max_price: Optional[float] = None,
+):
+    items = load_catalogue()
+    filtered = items
+    if category and category != "All":
+        filtered = [i for i in filtered if i.get("category") == category]
+    if q:
+        ql = q.lower()
+        filtered = [
+            i for i in filtered
+            if ql in (i.get("title_en") or "").lower()
+            or ql in (i.get("title_fr") or "").lower()
+            or ql in (i.get("description") or "").lower()
+            or ql in " ".join(i.get("skus", [])).lower()
+            or ql in (i.get("card_number") or "").lower()
+        ]
+    if max_price is not None:
+        filtered = [
+            i for i in filtered
+            if i.get("min_price_eur") is None or i["min_price_eur"] <= max_price
+        ]
+
+    # Category summary across full catalog
+    cat_counts: Dict[str, int] = {}
+    for item in items:
+        c = item.get("category", "Home Decor & Objects")
+        cat_counts[c] = cat_counts.get(c, 0) + 1
+
+    return {
+        "total": len(items),
+        "filtered_count": len(filtered),
+        "categories": [{"name": k, "count": v} for k, v in sorted(cat_counts.items(), key=lambda x: -x[1])],
+        "items": filtered,
+    }
+
+
+@app.patch("/api/catalogue/{card_id}")
+def update_catalogue_item(card_id: str, payload: CatalogueUpdate):
+    items = load_catalogue()
+    for item in items:
+        if item.get("id") == card_id:
+            if payload.title_fr is not None:
+                item["title_fr"] = payload.title_fr
+            if payload.title_en is not None:
+                item["title_en"] = payload.title_en
+            if payload.category is not None:
+                item["category"] = payload.category
+            if payload.min_price_eur is not None:
+                item["min_price_eur"] = payload.min_price_eur
+            if payload.description is not None:
+                item["description"] = payload.description
+            save_catalogue(items)
+            return {"status": "updated", "item": item}
+    raise HTTPException(status_code=404, detail="Catalogue card not found")
+
+
+# ---------------------------------------------------------------------------
+# Prospects CRM Endpoints (Scales cleanly to 10,000+ European Leads)
+# ---------------------------------------------------------------------------
+
+@app.get("/api/prospects")
+def list_prospects(
+    country: Optional[str] = None,
+    client_type: Optional[str] = None,
+    category: Optional[str] = None,
+    stage: Optional[str] = None,
+    q: Optional[str] = None,
+    min_score: int = Query(0, ge=0, le=100),
+):
+    conn = get_conn()
+    rows = conn.execute("SELECT * FROM prospects ORDER BY fit_score DESC, created_at DESC").fetchall()
+    conn.close()
+
+    all_leads = [row_to_prospect(r) for r in rows]
+    filtered = []
+    ql = (q or "").strip().lower()
+
+    for lead in all_leads:
+        if country and country != "All" and lead["country"] != country:
+            continue
+        if client_type and client_type != "All" and lead["client_type"] != client_type:
+            continue
+        if stage and stage != "All" and lead["stage"] != stage:
+            continue
+        if lead.get("fit_score", 0) < min_score:
+            continue
+        if category and category != "All" and category not in (lead.get("categories") or []):
+            continue
+        if ql:
+            hay = f"{lead['name']} {lead['city']} {lead['country']} {lead['focus_notes']} {lead['website']} {lead['email']}".lower()
+            if ql not in hay:
+                continue
+        filtered.append(lead)
+
+    # Radar Analytics Summary
+    by_country: Dict[str, int] = {}
+    by_type: Dict[str, int] = {}
+    by_stage: Dict[str, int] = {}
+    by_category: Dict[str, int] = {}
+
+    for lead in all_leads:
+        by_country[lead["country"]] = by_country.get(lead["country"], 0) + 1
+        by_type[lead["client_type"]] = by_type.get(lead["client_type"], 0) + 1
+        by_stage[lead["stage"]] = by_stage.get(lead["stage"], 0) + 1
+        for c in lead.get("categories", []):
+            by_category[c] = by_category.get(c, 0) + 1
+
+    return {
+        "total": len(all_leads),
+        "filtered_count": len(filtered),
+        "analytics": {
+            "by_country": [{"name": k, "count": v} for k, v in sorted(by_country.items(), key=lambda x: -x[1])],
+            "by_type": [{"name": k, "count": v} for k, v in sorted(by_type.items(), key=lambda x: -x[1])],
+            "by_stage": by_stage,
+            "by_category": [{"name": k, "count": v} for k, v in sorted(by_category.items(), key=lambda x: -x[1])],
+            "high_fit_count": sum(1 for l in all_leads if l.get("fit_score", 0) >= 90),
+            "contacted_count": sum(1 for l in all_leads if l.get("stage") != "New"),
+        },
+        "items": filtered,
+    }
+
+
+@app.post("/api/prospects")
+def create_prospect(payload: ProspectCreate):
+    conn = get_conn()
+    # Deduplicate by place_id or exact name+country
+    if payload.place_id:
+        existing = conn.execute("SELECT * FROM prospects WHERE place_id = ?", (payload.place_id,)).fetchone()
+        if existing:
+            conn.close()
+            return {"status": "exists", "item": row_to_prospect(existing)}
+
+    existing_name = conn.execute(
+        "SELECT * FROM prospects WHERE lower(name) = lower(?) AND lower(country) = lower(?)",
+        (payload.name, payload.country),
+    ).fetchone()
+    if existing_name:
+        conn.close()
+        return {"status": "exists", "item": row_to_prospect(existing_name)}
+
+    lead_id = f"lead-{uuid.uuid4().hex[:8]}"
+    now = datetime.now(timezone.utc).isoformat()
+    conn.execute(
+        """
+        INSERT INTO prospects (
+            id, name, country, city, client_type, website, email, phone,
+            instagram, place_id, google_maps_uri, categories_json,
+            focus_notes, fit_score, language, stage, source, notes, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            lead_id,
+            payload.name,
+            payload.country,
+            payload.city,
+            payload.client_type,
+            payload.website,
+            payload.email,
+            payload.phone,
+            payload.instagram,
+            payload.place_id,
+            payload.google_maps_uri,
+            json.dumps(payload.categories, ensure_ascii=False),
+            payload.focus_notes,
+            payload.fit_score,
+            payload.language,
+            payload.stage,
+            payload.source,
+            payload.notes,
+            now,
+        ),
+    )
+    conn.commit()
+    row = conn.execute("SELECT * FROM prospects WHERE id = ?", (lead_id,)).fetchone()
+    conn.close()
+    return {"status": "created", "item": row_to_prospect(row)}
+
+
+@app.patch("/api/prospects/{lead_id}")
+def update_prospect(lead_id: str, payload: ProspectUpdate):
+    conn = get_conn()
+    existing = conn.execute("SELECT * FROM prospects WHERE id = ?", (lead_id,)).fetchone()
+    if not existing:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Prospect not found")
+
+    updates: Dict[str, Any] = {}
+    for field in [
+        "name", "country", "city", "client_type", "website", "email",
+        "phone", "instagram", "focus_notes", "fit_score", "language",
+        "stage", "notes", "last_contacted_at",
+    ]:
+        val = getattr(payload, field)
+        if val is not None:
+            updates[field] = val
+    if payload.categories is not None:
+        updates["categories_json"] = json.dumps(payload.categories, ensure_ascii=False)
+
+    if updates:
+        set_clause = ", ".join(f"{k} = ?" for k in updates.keys())
+        conn.execute(f"UPDATE prospects SET {set_clause} WHERE id = ?", (*updates.values(), lead_id))
+        conn.commit()
+
+    row = conn.execute("SELECT * FROM prospects WHERE id = ?", (lead_id,)).fetchone()
+    conn.close()
+    return {"status": "updated", "item": row_to_prospect(row)}
+
+
+@app.delete("/api/prospects/{lead_id}")
+def delete_prospect(lead_id: str):
+    conn = get_conn()
+    conn.execute("DELETE FROM prospects WHERE id = ?", (lead_id,))
+    conn.commit()
+    conn.close()
+    return {"status": "deleted", "id": lead_id}
+
+
+@app.get("/api/prospects/export-csv")
+def export_prospects_csv():
+    conn = get_conn()
+    rows = conn.execute("SELECT * FROM prospects ORDER BY fit_score DESC").fetchall()
+    conn.close()
+    leads = [row_to_prospect(r) for r in rows]
+
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow([
+        "Name", "Country", "City", "Client Type", "Website", "Email", "Phone",
+        "Instagram", "Categories", "Fit Score", "Language", "Stage", "Focus Notes", "Notes", "Source",
+    ])
+    for l in leads:
+        writer.writerow([
+            l["name"], l["country"], l["city"], l["client_type"], l["website"],
+            l["email"], l["phone"], l["instagram"], "; ".join(l.get("categories", [])),
+            l["fit_score"], l["language"], l["stage"], l["focus_notes"], l["notes"], l["source"],
+        ])
+
+    buf.seek(0)
+    return StreamingResponse(
+        iter([buf.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": "attachment; filename=atlas_craft_radar_prospects.csv"},
+    )
+
+
+class CsvImportRequest(BaseModel):
+    csv_text: str
+
+
+@app.post("/api/prospects/import-csv")
+async def import_prospects_csv(payload: CsvImportRequest):
+    content = payload.csv_text.lstrip("\ufeff")
+    reader = csv.DictReader(io.StringIO(content))
+    conn = get_conn()
+    now = datetime.now(timezone.utc).isoformat()
+    added = 0
+    skipped = 0
+
+    for row in reader:
+        name = (row.get("Name") or row.get("name") or "").strip()
+        if not name:
+            continue
+        country = (row.get("Country") or row.get("country") or "Europe").strip()
+        exists = conn.execute(
+            "SELECT 1 FROM prospects WHERE lower(name) = lower(?) AND lower(country) = lower(?)",
+            (name, country),
+        ).fetchone()
+        if exists:
+            skipped += 1
+            continue
+
+        raw_cats = row.get("Categories") or row.get("categories") or ""
+        cats = [c.strip() for c in raw_cats.replace("|", ";").split(";") if c.strip()]
+        try:
+            score = int(row.get("Fit Score") or row.get("fit_score") or 82)
+        except Exception:
+            score = 82
+
+        conn.execute(
+            """
+            INSERT INTO prospects (
+                id, name, country, city, client_type, website, email, phone,
+                instagram, categories_json, focus_notes, fit_score, language,
+                stage, source, notes, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                f"csv-{uuid.uuid4().hex[:8]}",
+                name,
+                country,
+                (row.get("City") or row.get("city") or "").strip(),
+                (row.get("Client Type") or row.get("client_type") or "Physical Boutique").strip(),
+                (row.get("Website") or row.get("website") or "").strip(),
+                (row.get("Email") or row.get("email") or "").strip(),
+                (row.get("Phone") or row.get("phone") or "").strip(),
+                (row.get("Instagram") or row.get("instagram") or "").strip(),
+                json.dumps(cats, ensure_ascii=False),
+                (row.get("Focus Notes") or row.get("focus_notes") or "").strip(),
+                max(0, min(100, score)),
+                (row.get("Language") or row.get("language") or "en").strip().lower(),
+                (row.get("Stage") or row.get("stage") or "New").strip(),
+                "CSV Import",
+                (row.get("Notes") or row.get("notes") or "").strip(),
+                now,
+            ),
+        )
+        added += 1
+
+    conn.commit()
+    conn.close()
+    return {"status": "imported", "added": added, "skipped_duplicates": skipped}
+
+
+# ---------------------------------------------------------------------------
+# Google Places API (New) Live Server-Side Proxy
+# Strictly follows Places API (New) Web Service rules:
+# - Uses POST https://places.googleapis.com/v1/places:searchText
+# - Explicit X-Goog-FieldMask (no wildcard *)
+# - Includes X-Goog-Maps-Solution-ID: gmp_git_agentskills_v1
+# - Halts cleanly on 400 / 403 / 429 with zero automatic retries
+# - Live on-demand lookup only (no bulk scraping/permanent caching of Places fields)
+# ---------------------------------------------------------------------------
+
+PLACES_TEXT_SEARCH_URL = "https://places.googleapis.com/v1/places:searchText"
+PLACES_FIELD_MASK = (
+    "places.id,places.displayName,places.formattedAddress,"
+    "places.websiteUri,places.internationalPhoneNumber,"
+    "places.rating,places.userRatingCount,places.googleMapsUri,"
+    "places.primaryTypeDisplayName,nextPageToken"
+)
+
+
+def infer_craft_categories_from_text(text: str) -> List[str]:
+    low = text.lower()
+    cats: List[str] = []
+    rules = [
+        ("Rugs & Textiles", ["rug", "carpet", "kilim", "berber", "tapis", "teppich", "alfombra", "textile", "linen", "cushion"]),
+        ("Ceramics & Pottery", ["ceramic", "pottery", "tamegroute", "zellige", "céramique", "keramik", "cerámica", "terracotta"]),
+        ("Lighting & Pendants", ["lamp", "light", "lantern", "luminaire", "lámpara", "lampe", "brass", "raffia", "pendant"]),
+        ("Baskets & Straw Bags", ["basket", "straw", "wicker", "rattan", "vannerie", "panier", "capazo", "palm", "doum"]),
+        ("Wooden Tableware & Trays", ["wood", "olive", "tray", "bowl", "tableware", "vaisselle", "bois"]),
+        ("Furniture & Tables", ["furniture", "mobilier", "möbel", "muebles", "table", "chair", "bench", "stool"]),
+        ("Leather & Poufs", ["leather", "pouf", "ottoman", "cuir", "leder", "cuero", "babouche"]),
+        ("Mirrors & Wall Decor", ["mirror", "miroir", "spiegel", "wall", "decor", "concept store", "homeware", "interior", "boutique"]),
+    ]
+    for cat, keywords in rules:
+        if any(kw in low for kw in keywords):
+            cats.append(cat)
+    return cats or ["Home Decor & Objects", "Ceramics & Pottery", "Lighting & Pendants"]
+
+
+@app.post("/api/places/search")
+async def search_places_live(req: PlacesSearchRequest):
+    api_key = get_google_maps_api_key()
+    if not api_key:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "code": "API_KEY_MISSING",
+                "message": "GOOGLE_MAPS_API_KEY is not configured yet. Add a Maps Demo Key or Production Places API (New) key in Settings.",
+                "demo_key_url": "https://mapsplatform.google.com/maps-demo-key?utm_campaign=gmp_git_agentskills_v1",
+                "console_url": "https://console.cloud.google.com/google/maps-apis/credentials?utm_campaign=gmp_git_agentskills_v1",
+            },
+        )
+
+    body: Dict[str, Any] = {
+        "textQuery": req.query.strip(),
+        "pageSize": req.page_size,
+        "languageCode": req.language_code,
+    }
+    if req.country_code:
+        body["regionCode"] = req.country_code.upper()
+    if req.page_token:
+        body["pageToken"] = req.page_token
+
+    headers = {
+        "Content-Type": "application/json",
+        "X-Goog-Api-Key": api_key,
+        "X-Goog-FieldMask": PLACES_FIELD_MASK,
+        "X-Goog-Maps-Solution-ID": "gmp_git_agentskills_v1",
+    }
+
+    # Single request only — no automatic retry on 400 / 403 / 429 per Google Maps Platform guardrails
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        resp = await client.post(PLACES_TEXT_SEARCH_URL, headers=headers, json=body)
+
+    if resp.status_code in (400, 403, 429):
+        try:
+            err_body = resp.json()
+        except Exception:
+            err_body = {"raw": resp.text}
+        raise HTTPException(
+            status_code=resp.status_code,
+            detail={
+                "code": f"PLACES_HTTP_{resp.status_code}",
+                "message": "Google Places API (New) returned an error. Halted without retrying — check your API key, enabled APIs (Places API New), or daily quota.",
+                "upstream": err_body,
+            },
+        )
+    if resp.status_code >= 400:
+        raise HTTPException(status_code=resp.status_code, detail=resp.text)
+
+    data = resp.json()
+    raw_places = data.get("places", [])
+    results = []
+
+    for p in raw_places:
+        name = (p.get("displayName") or {}).get("text", "Unnamed Shop")
+        primary_type = (p.get("primaryTypeDisplayName") or {}).get("text", "Home Goods Store")
+        rating = p.get("rating")
+        review_count = p.get("userRatingCount") or 0
+        website = p.get("websiteUri") or ""
+        # Compute B2B Fit Score on-the-fly (not persisted unless user saves CRM entry)
+        score = 72
+        if website:
+            score += 10
+        if rating and rating >= 4.4:
+            score += 8
+        if review_count >= 25:
+            score += 6
+        if any(k in (name + " " + req.query).lower() for k in ["morocc", "maroc", "berber", "boho", "orient", "concept", "artisan", "craft", "interior", "decor", "ceramic", "rug"]):
+            score += 4
+        score = min(98, score)
+
+        results.append({
+            "place_id": p.get("id", ""),
+            "name": name,
+            "address": p.get("formattedAddress", ""),
+            "primary_type": primary_type,
+            "website": website,
+            "phone": p.get("internationalPhoneNumber", ""),
+            "rating": rating,
+            "user_rating_count": review_count,
+            "google_maps_uri": p.get("googleMapsUri", ""),
+            "suggested_categories": infer_craft_categories_from_text(f"{name} {primary_type} {req.query}"),
+            "fit_score": score,
+        })
+
+    return {
+        "query": req.query,
+        "count": len(results),
+        "next_page_token": data.get("nextPageToken"),
+        "places": results,
+    }
+
+
+@app.get("/api/places/details/{place_id}")
+async def refresh_place_details(place_id: str):
+    """On-demand refresh of a single Place ID via Places API (New)."""
+    api_key = get_google_maps_api_key()
+    if not api_key:
+        raise HTTPException(status_code=400, detail="GOOGLE_MAPS_API_KEY is not configured.")
+
+    headers = {
+        "Content-Type": "application/json",
+        "X-Goog-Api-Key": api_key,
+        "X-Goog-FieldMask": "id,displayName,formattedAddress,websiteUri,internationalPhoneNumber,rating,userRatingCount,googleMapsUri",
+        "X-Goog-Maps-Solution-ID": "gmp_git_agentskills_v1",
+    }
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        resp = await client.get(f"https://places.googleapis.com/v1/places/{place_id}", headers=headers)
+
+    if resp.status_code >= 400:
+        raise HTTPException(status_code=resp.status_code, detail=resp.text)
+    return resp.json()
+
+
+# ---------------------------------------------------------------------------
+# Multilingual Outreach Generator (Direct from Marrakech + No MOQ)
+# ---------------------------------------------------------------------------
+
+@app.post("/api/outreach/generate")
+def generate_outreach(req: OutreachGenerateRequest):
+    env = load_env_file()
+    brand = env.get("ARTISAN_BRAND_NAME", "The Marrakech Collective")
+    whatsapp = env.get("ARTISAN_WHATSAPP", "[Your WhatsApp]")
+    email = env.get("ARTISAN_EMAIL", "[Your Email]")
+    ig = env.get("ARTISAN_INSTAGRAM", "[@yourhandle]")
+    cats_text = ", ".join(req.categories[:3]) if req.categories else "Moroccan handmade crafts"
+    skus_line = f"\nHighlighted Catalogue Refs: {', '.join(req.selected_skus[:6])}" if req.selected_skus else ""
+    focus = req.custom_focus or cats_text
+
+    lang = (req.language or "en").lower()
+    if lang == "fr":
+        subject = f"Artisan à Marrakech – {brand} (Artisanat marocain en direct, sans minimum de commande)"
+        body = (
+            f"Bonjour l'équipe de {req.prospect_name},\n\n"
+            f"Nous apprécions beaucoup la sélection de {req.prospect_name}, notamment autour de : {focus}.\n\n"
+            f"Basés à Marrakech ({brand}), nous fabriquons et fournissons directement de l'artisanat marocain authentique fait main "
+            f"(luminaires en fibre naturelle et laiton, vannerie & cabas, arts de la table en bois et céramique, tapis berbères, décoration).\n\n"
+            f"Notre avantage pour les boutiques et grossistes en {req.country} :\n"
+            f"• Aucun minimum de commande (No MOQ) : testez librement de petites quantités ou du sur-mesure\n"
+            f"• Prix direct atelier en EUR (€) et tarifs dégressifs sur volumes grossistes\n"
+            f"• Expédition porte-à-porte vers l'Europe{skus_line}\n\n"
+            f"Souhaitez-vous recevoir notre catalogue PDF organisé par catégorie ({cats_text}) ?\n\n"
+            f"Bien cordialement,\n{brand} — Marrakech, Maroc\nWhatsApp: {whatsapp} | Email: {email} | IG: {ig}"
+        )
+    elif lang == "es":
+        subject = f"Artesano en Marrakech – {brand} (Artesanía marroquí directa, sin pedido mínimo)"
+        body = (
+            f"Hola equipo de {req.prospect_name},\n\n"
+            f"Nos encanta vuestra selección en {req.prospect_name}, especialmente en {focus}.\n\n"
+            f"Somos un taller artesanal en Marrakech ({brand}) que produce artesanía marroquí hecha a mano "
+            f"(lámparas de fibra natural y latón, cestería, madera natural, cerámica, alfombras bereberes y decoración).\n\n"
+            f"• Sin cantidad mínima de pedido (No MOQ): ideal para probar piezas o hacer pedidos a medida\n"
+            f"• Precios directos de taller en EUR (€) para pequeñas tiendas y mayoristas\n"
+            f"• Envío puerta a puerta a {req.country}{skus_line}\n\n"
+            f"¿Podemos enviaros nuestro catálogo en PDF con precios mayoristas?\n\n"
+            f"Un cordial saludo,\n{brand} — Marrakech, Marruecos\nWhatsApp: {whatsapp} | Email: {email}"
+        )
+    elif lang == "de":
+        subject = f"Direkt aus Marrakesch – {brand} (Marokkanisches Kunsthandwerk ohne Mindestbestellmenge)"
+        body = (
+            f"Hallo Team von {req.prospect_name},\n\n"
+            f"uns gefällt Ihre kuratierte Auswahl bei {req.prospect_name} sehr – besonders im Bereich {focus}.\n\n"
+            f"Wir sind eine Kunsthandwerks-Werkstatt direkt in Marrakesch ({brand}) und fertigen authentische marokkanische Wohnaccessoires "
+            f"(Naturfaser- & Messinglampen, Korbtaschen, Olivenholz, Keramik, Berberteppiche und Deko).\n\n"
+            f"• Keine Mindestbestellmenge (No MOQ) – perfekt für kleine Testbestellungen oder Großhandel\n"
+            f"• Direkte Werkstattpreise in EUR (€) & individuelle Anfertigungen\n"
+            f"• Zuverlässiger Tür-zu-Tür-Versand nach {req.country}{skus_line}\n\n"
+            f"Dürfen wir Ihnen unseren aktuellen PDF-Katalog mit Händlerpreisen zusenden?\n\n"
+            f"Herzliche Grüße,\n{brand} — Marrakesch, Marokko\nWhatsApp: {whatsapp} | Email: {email}"
+        )
+    elif lang == "it":
+        subject = f"Artigiano da Marrakech – {brand} (Artigianato marocchino diretto, nessun ordine minimo)"
+        body = (
+            f"Buongiorno team di {req.prospect_name},\n\n"
+            f"apprezziamo molto la selezione di {req.prospect_name}, in particolare per {focus}.\n\n"
+            f"Siamo un laboratorio artigianale a Marrakech ({brand}) specializzato in artigianato marocchino fatto a mano "
+            f"(lampade in fibra naturale e ottone, cesteria, vassoi in legno naturale, ceramiche, tappeti berberi).\n\n"
+            f"• Nessun ordine minimo (No MOQ): perfetto per testare piccoli lotti o ordini all'ingrosso\n"
+            f"• Prezzi diretti di laboratorio in EUR (€) e spedizione diretta in {req.country}{skus_line}\n\n"
+            f"Possiamo inviarvi il nostro catalogo PDF per rivenditori?\n\n"
+            f"Cordiali saluti,\n{brand} — Marrakech, Marocco\nWhatsApp: {whatsapp} | Email: {email}"
+        )
+    elif lang == "nl":
+        subject = f"Direct uit Marrakech – {brand} (Marokkaans handwerk zonder minimale afname)"
+        body = (
+            f"Hallo team van {req.prospect_name},\n\n"
+            f"wat een prachtige collectie bij {req.prospect_name}, vooral op het gebied van {focus}.\n\n"
+            f"Wij zijn ambachtslieden gevestigd in Marrakech ({brand}) en maken handgemaakt Marokkaans interieur & woonaccessoires "
+            f"(natuurvezel- & messinglampen, rieten tassen, houten schalen, keramiek en Berberkleden).\n\n"
+            f"• Geen minimale bestelhoeveelheid (No MOQ) – ideaal voor zowel boetieks als groothandel\n"
+            f"• Directe atelierprijzen in EUR (€) met deur-tot-deur verzending naar {req.country}{skus_line}\n\n"
+            f"Mogen wij u onze nieuwe PDF-catalogus met inkoopprijzen toesturen?\n\n"
+            f"Met vriendelijke groet,\n{brand} — Marrakech, Marokko\nWhatsApp: {whatsapp} | Email: {email}"
+        )
+    else:
+        subject = f"Direct from Marrakech Artisan – {brand} (Handmade Moroccan Crafts, No MOQ)"
+        body = (
+            f"Hello {req.prospect_name} Team,\n\n"
+            f"We admire the curated collection at {req.prospect_name}, especially your focus on {focus}.\n\n"
+            f"We are independent artisans based directly in Marrakech ({brand}), crafting authentic Moroccan homeware and decor "
+            f"(natural doum & brass lighting, handwoven straw bags & basketry, natural wood tableware, ceramics, Berber rugs, mirrors & leather goods).\n\n"
+            f"Why European boutiques and wholesalers partner with us:\n"
+            f"• No Minimum Order Quantity (No MOQ) — order small trial batches, custom pieces, or full wholesale bulk\n"
+            f"• Direct Marrakech workshop pricing in EUR (€)\n"
+            f"• Reliable door-to-door shipping to {req.country}{skus_line}\n\n"
+            f"Would you like us to send our categorized PDF lookbook ({cats_text}) and wholesale sheet?\n\n"
+            f"Warm regards,\n{brand} — Marrakech, Morocco\nWhatsApp: {whatsapp} | Email: {email} | IG: {ig}"
+        )
+
+    return {"subject": subject, "body": body, "language": lang}
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run(app, host="127.0.0.1", port=8095)
