@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Radar, Users, Package, Compass, Settings, Sparkles, CheckCircle2, WifiOff,
-  Bot, FileText, Activity, BookOpen, Sun, Moon, MessageSquare, Copy, Check
+  Bot, FileText, Activity, BookOpen, Sun, Moon, MessageSquare, Copy, Check, ExternalLink
 } from 'lucide-react';
 import SEED_PROSPECTS from './data/seed_prospects.json';
 import SEED_CATALOGUE from './data/catalogue.json';
@@ -252,6 +252,16 @@ export default function App() {
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><Package size={16} /> Craft Catalogue</span>
               <span className="badge badge-gold" style={{ fontSize: '0.62rem', padding: '1px 6px' }}>{catalogue.length}</span>
             </button>
+            <a
+              href="https://marrakech-collective-catalogue.vercel.app"
+              target="_blank"
+              rel="noreferrer"
+              className="kw-nav-item"
+              style={{ textDecoration: 'none', color: 'var(--gold-light)' }}
+            >
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><ExternalLink size={16} /> Website Catalogue</span>
+              <span className="badge badge-emerald" style={{ fontSize: '0.6rem', padding: '1px 6px' }}>LIVE</span>
+            </a>
           </div>
 
           {/* Section 3: Operations & Billing */}
@@ -353,6 +363,16 @@ export default function App() {
                 <Sparkles size={12} /> Lookbook: {selectedCatalogueIds.size}
               </button>
             )}
+
+            <a
+              href="https://marrakech-collective-catalogue.vercel.app"
+              target="_blank"
+              rel="noreferrer"
+              className="btn-primary"
+              style={{ padding: '6px 12px', fontSize: '0.76rem', textDecoration: 'none' }}
+            >
+              <ExternalLink size={13} /> Website Catalogue
+            </a>
 
             <button
               className="btn-secondary"

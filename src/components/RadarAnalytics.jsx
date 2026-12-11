@@ -233,6 +233,15 @@ export default function RadarAnalytics({
           <button className="btn-secondary" onClick={() => onNavigate('catalogue')}>
             <Package size={16} /> Open 151-Card Catalogue
           </button>
+          <a
+            href="https://marrakech-collective-catalogue.vercel.app"
+            target="_blank"
+            rel="noreferrer"
+            className="btn-secondary"
+            style={{ textDecoration: 'none', borderColor: 'var(--gold)', color: 'var(--gold-light)' }}
+          >
+            <ExternalLink size={15} /> Website Catalogue
+          </a>
         </div>
       </div>
 

@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import {
   Search, CheckSquare, Square, Printer, X, Eye, Edit3, Save,
-  Sparkles, Package, Filter, Layers, CheckCircle2, Trash2
+  Sparkles, Package, Filter, Layers, CheckCircle2, Trash2, ExternalLink, Copy, Check
 } from 'lucide-react';
 
 const ALL_CATEGORIES = [
@@ -34,6 +34,7 @@ export default function CatalogueStudio({
   const [showLookbookModal, setShowLookbookModal] = useState(false);
   const [lookbookClientName, setLookbookClientName] = useState('European Boutique Partner');
   const [includeBankOnPdf, setIncludeBankOnPdf] = useState(false);
+  const [copiedUrl, setCopiedUrl] = useState(false);
 
   const categoryCounts = useMemo(() => {
     const map = {};
@@ -109,6 +110,26 @@ export default function CatalogueStudio({
           </div>
 
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <a
+              href="https://marrakech-collective-catalogue.vercel.app"
+              target="_blank"
+              rel="noreferrer"
+              className="btn-secondary"
+              style={{ textDecoration: 'none', borderColor: 'var(--gold)', color: 'var(--gold-light)' }}
+            >
+              <ExternalLink size={15} /> Website Catalogue
+            </a>
+            <button
+              className="btn-secondary"
+              onClick={() => {
+                navigator.clipboard.writeText('https://marrakech-collective-catalogue.vercel.app');
+                setCopiedUrl(true);
+                setTimeout(() => setCopiedUrl(false), 1800);
+              }}
+            >
+              {copiedUrl ? <Check size={15} color="#10b981" /> : <Copy size={15} />}
+              {copiedUrl ? 'Link Copied!' : 'Copy Link'}
+            </button>
             <button
               className="btn-secondary"
               onClick={() => onSelectMany(filtered.map((i) => i.id))}
