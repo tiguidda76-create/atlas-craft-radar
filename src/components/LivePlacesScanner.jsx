@@ -97,6 +97,11 @@ export default function LivePlacesScanner({
 
     for (let i = 0; i < jobs.length; i++) {
       if (stopRequestedRef.current) break;
+      // Polite 1.2s pacing between consecutive queries to avoid burst QPS rate limits
+      if (i > 0) {
+        await new Promise((r) => setTimeout(r, 1200));
+        if (stopRequestedRef.current) break;
+      }
       const job = jobs[i];
       setScanProgress({
         current: i + 1,
@@ -125,9 +130,10 @@ export default function LivePlacesScanner({
         }
         if (!resp.ok) {
           const detail = data?.detail;
+          const upstreamMsg = detail?.upstream?.error?.message || '';
           setError(
-            `Halted at scan ${i + 1}/${jobs.length}: ` +
-              (typeof detail === 'object' ? detail.message || JSON.stringify(detail) : detail || `HTTP ${resp.status}`)
+            `Halted at scan ${i + 1}/${jobs.length} (HTTP ${resp.status}): ` +
+              (upstreamMsg || (typeof detail === 'object' ? detail.message || JSON.stringify(detail) : detail || `HTTP ${resp.status}`))
           );
           break;
         }
@@ -200,10 +206,10 @@ export default function LivePlacesScanner({
       }
       if (!resp.ok) {
         const detail = data?.detail;
+        const upstreamMsg = detail?.upstream?.error?.message || '';
         setError(
-          typeof detail === 'object'
-            ? detail.message || JSON.stringify(detail)
-            : detail || `HTTP ${resp.status}`
+          `HTTP ${resp.status}: ` +
+            (upstreamMsg || (typeof detail === 'object' ? detail.message || JSON.stringify(detail) : detail || `HTTP ${resp.status}`))
         );
         return;
       }
