@@ -279,6 +279,15 @@ export default function App() {
           >
             <MessageSquare size={14} /> Répondre Prospect IA
           </button>
+          <a
+            href="https://marrakech-collective-catalogue.vercel.app"
+            target="_blank"
+            rel="noreferrer"
+            className="btn-secondary"
+            style={{ width: '100%', padding: '7px 10px', fontSize: '0.76rem', textDecoration: 'none', color: 'var(--gold-light)' }}
+          >
+            🌐 Public Catalogue ↗
+          </a>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
             <button className="btn-secondary" style={{ padding: '6px 8px', fontSize: '0.73rem' }} onClick={copyWhatsAppLink}>
               {copiedWa ? <Check size={12} color="#10b981" /> : <Copy size={12} />} {copiedWa ? 'Copied' : 'Lien WA'}

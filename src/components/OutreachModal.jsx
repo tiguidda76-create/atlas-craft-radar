@@ -16,7 +16,7 @@ function buildOfflinePitch(prospect, lang, selectedItems, artisanProfile) {
   const ice = artisanProfile?.ice || '1161674000043';
   const wa = artisanProfile?.whatsapp || '+212 632 155 430';
   const em = artisanProfile?.email || 'tiguidda76@gmail.com';
-  const sig = `Hassan Tiguidda — ${brand} (Marrakech, Morocco)\n${legal} | ICE: ${ice}\nWhatsApp / Tel: ${wa} | Email: ${em}`;
+  const sig = `Hassan Tiguidda — ${brand} (Marrakech, Morocco)\nOnline Catalogue (151 pieces): https://marrakech-collective-catalogue.vercel.app\n${legal} | ICE: ${ice}\nWhatsApp / Tel: ${wa} | Email: ${em}`;
   const cats = (prospect.categories || []).slice(0, 3).join(', ') || 'Moroccan handmade crafts';
   const skuNote =
     selectedItems.length > 0
