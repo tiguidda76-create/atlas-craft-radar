@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   Radar, Search, MapPin, Star, Globe, Phone, PlusCircle, Check,
-  AlertTriangle, KeyRound, ExternalLink, RefreshCw, Sparkles
+  AlertTriangle, KeyRound, ExternalLink, RefreshCw, Sparkles, Square
 } from 'lucide-react';
 
 const CRAFT_NICHES = [
@@ -33,7 +33,19 @@ const EU_CITY_PRESETS = [
   { city: 'Lisbon', country: 'Portugal', code: 'PT', lang: 'en' },
 ];
 
+const ALL_NICHES_OPTION = { id: 'all', label: 'All Niches (5)' };
+const ALL_CITIES_OPTION = { city: 'All EU Cities', country: 'Europe', code: 'EU', lang: 'en' };
+
 const buildPresetQuery = (preset, niche) => {
+  if (preset.code === 'EU' && niche.id === 'all') {
+    return 'Batch Scan: All 18 European Cities × All 5 Buyer Niches (90 live queries)';
+  }
+  if (preset.code === 'EU') {
+    return `Batch Scan: "${niche.label}" across all 18 European Cities`;
+  }
+  if (niche.id === 'all') {
+    return `Batch Scan: All 5 Buyer Niches in ${preset.city} (${preset.country})`;
+  }
   const base = niche.templates[preset.lang] || niche.templates.en;
   return `${base} ${preset.city}`;
 };
@@ -54,8 +66,104 @@ export default function LivePlacesScanner({
   const [nextPageToken, setNextPageToken] = useState(null);
   const [savingId, setSavingId] = useState(null);
   const [lastQueryKey, setLastQueryKey] = useState('');
+  const [scanProgress, setScanProgress] = useState(null);
+  const stopRequestedRef = useRef(false);
+
+  const isBatchMode = selectedPreset.code === 'EU' || selectedNiche.id === 'all';
+
+  const runBatchScan = async () => {
+    const targetCities = selectedPreset.code === 'EU' ? EU_CITY_PRESETS : [selectedPreset];
+    const targetNiches = selectedNiche.id === 'all' ? CRAFT_NICHES : [selectedNiche];
+
+    const jobs = [];
+    for (const c of targetCities) {
+      for (const n of targetNiches) {
+        jobs.push({
+          cityPreset: c,
+          niche: n,
+          query: `${n.templates[c.lang] || n.templates.en} ${c.city}`,
+        });
+      }
+    }
+
+    stopRequestedRef.current = false;
+    setLoading(true);
+    setError(null);
+    setResults([]);
+    setNextPageToken(null);
+
+    const seenIds = new Set();
+    let collected = [];
+
+    for (let i = 0; i < jobs.length; i++) {
+      if (stopRequestedRef.current) break;
+      const job = jobs[i];
+      setScanProgress({
+        current: i + 1,
+        total: jobs.length,
+        label: `${job.niche.label} · ${job.cityPreset.city} (${job.cityPreset.code})`,
+      });
+
+      try {
+        const resp = await fetch(`${apiBase}/api/places/search`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            query: job.query,
+            country_code: job.cityPreset.code,
+            language_code: job.cityPreset.lang || 'en',
+            page_size: 10,
+          }),
+        });
+        const rawText = await resp.text();
+        let data = {};
+        try {
+          data = JSON.parse(rawText);
+        } catch {
+          setError(`Stopped at scan ${i + 1}/${jobs.length}: non-JSON response (HTTP ${resp.status}).`);
+          break;
+        }
+        if (!resp.ok) {
+          const detail = data?.detail;
+          setError(
+            `Halted at scan ${i + 1}/${jobs.length}: ` +
+              (typeof detail === 'object' ? detail.message || JSON.stringify(detail) : detail || `HTTP ${resp.status}`)
+          );
+          break;
+        }
+
+        const fresh = (data.places || [])
+          .filter((p) => p.place_id && !seenIds.has(p.place_id))
+          .map((p) => {
+            seenIds.add(p.place_id);
+            return {
+              ...p,
+              _city: job.cityPreset.city,
+              _country: job.cityPreset.country,
+              _lang: job.cityPreset.lang || 'en',
+            };
+          });
+
+        if (fresh.length > 0) {
+          collected = [...collected, ...fresh];
+          setResults(collected);
+        }
+      } catch (err) {
+        setError(`Scan stopped at ${i + 1}/${jobs.length}: ${err.message}`);
+        break;
+      }
+    }
+
+    setScanProgress(null);
+    setLoading(false);
+  };
 
   const runSearch = async (pageToken = null, customPreset = null) => {
+    if (!pageToken && isBatchMode && !customPreset) {
+      await runBatchScan();
+      return;
+    }
+
     const preset = customPreset || selectedPreset;
     const q = (customPreset ? customPreset.query : query).trim();
     if (!q) return;
@@ -63,7 +171,6 @@ export default function LivePlacesScanner({
     const dedupeKey = `${q}::${preset.code}::${pageToken || 'p1'}`;
     if (loading) return;
     if (error && lastQueryKey === dedupeKey && !pageToken) {
-      // Allow explicit user retry after resetting error
       setError(null);
     }
 
@@ -77,7 +184,7 @@ export default function LivePlacesScanner({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           query: q,
-          country_code: preset.code,
+          country_code: preset.code === 'EU' ? undefined : preset.code,
           language_code: preset.lang || 'en',
           page_size: 12,
           page_token: pageToken || undefined,
@@ -101,10 +208,20 @@ export default function LivePlacesScanner({
         return;
       }
 
+      const tagged = (data.places || []).map((p) => ({
+        ...p,
+        _city: preset.city,
+        _country: preset.country,
+        _lang: preset.lang || 'en',
+      }));
+
       if (pageToken) {
-        setResults((prev) => [...prev, ...(data.places || [])]);
+        setResults((prev) => {
+          const seen = new Set(prev.map((x) => x.place_id));
+          return [...prev, ...tagged.filter((x) => !seen.has(x.place_id))];
+        });
       } else {
-        setResults(data.places || []);
+        setResults(tagged);
       }
       setNextPageToken(data.next_page_token || null);
     } catch (err) {
@@ -119,8 +236,8 @@ export default function LivePlacesScanner({
     try {
       await onSaveProspect({
         name: place.name,
-        country: selectedPreset.country,
-        city: selectedPreset.city,
+        country: place._country || (selectedPreset.country === 'Europe' ? 'Europe' : selectedPreset.country),
+        city: place._city || (selectedPreset.city === 'All EU Cities' ? '' : selectedPreset.city),
         client_type: (place.primary_type || '').toLowerCase().includes('wholesale')
           ? 'Wholesaler / B2B'
           : 'Physical Boutique',
@@ -131,7 +248,7 @@ export default function LivePlacesScanner({
         categories: place.suggested_categories || ['Home Decor & Objects'],
         focus_notes: `Discovered via Live Places Radar (${place.primary_type || 'Boutique'}) · ${place.address || ''}`,
         fit_score: place.fit_score || 85,
-        language: selectedPreset.lang || 'en',
+        language: place._lang || selectedPreset.lang || 'en',
         stage: 'New',
         source: 'Google Places API (New)',
       });
@@ -215,7 +332,7 @@ export default function LivePlacesScanner({
             1. Select Buyer Niche (High-Yield Queries)
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>
-            {CRAFT_NICHES.map((n) => {
+            {[ALL_NICHES_OPTION, ...CRAFT_NICHES].map((n) => {
               const active = selectedNiche.id === n.id;
               return (
                 <button
@@ -228,14 +345,14 @@ export default function LivePlacesScanner({
                     padding: '6px 12px',
                     borderRadius: 999,
                     border: active ? '1px solid #38bdf8' : '1px solid rgba(148,163,184,0.2)',
-                    background: active ? 'rgba(56,189,248,0.16)' : 'rgba(255,255,255,0.03)',
+                    background: active ? 'rgba(56,189,248,0.18)' : 'rgba(255,255,255,0.03)',
                     color: active ? '#7dd3fc' : 'var(--text-secondary)',
                     fontSize: '0.79rem',
-                    fontWeight: 600,
+                    fontWeight: n.id === 'all' ? 700 : 600,
                     cursor: 'pointer',
                   }}
                 >
-                  {n.label}
+                  {n.id === 'all' ? '⚡ ' : ''}{n.label}
                 </button>
               );
             })}
@@ -248,7 +365,7 @@ export default function LivePlacesScanner({
             2. Select European City ({EU_CITY_PRESETS.length} Hubs × {CRAFT_NICHES.length} Niches = {EU_CITY_PRESETS.length * CRAFT_NICHES.length} Scans)
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>
-            {EU_CITY_PRESETS.map((p) => {
+            {[ALL_CITIES_OPTION, ...EU_CITY_PRESETS].map((p) => {
               const active = selectedPreset.city === p.city;
               return (
                 <button
@@ -261,14 +378,14 @@ export default function LivePlacesScanner({
                     padding: '6px 12px',
                     borderRadius: 999,
                     border: active ? '1px solid var(--gold)' : '1px solid rgba(148,163,184,0.2)',
-                    background: active ? 'rgba(230,161,92,0.18)' : 'rgba(255,255,255,0.03)',
+                    background: active ? 'rgba(230,161,92,0.2)' : 'rgba(255,255,255,0.03)',
                     color: active ? 'var(--gold-light)' : 'var(--text-secondary)',
                     fontSize: '0.79rem',
-                    fontWeight: 600,
+                    fontWeight: p.code === 'EU' ? 700 : 600,
                     cursor: 'pointer',
                   }}
                 >
-                  {p.city} <span style={{ opacity: 0.65 }}>({p.code})</span>
+                  {p.code === 'EU' ? '🌍 ' : ''}{p.city} <span style={{ opacity: 0.65 }}>({p.code === 'EU' ? '18' : p.code})</span>
                 </button>
               );
             })}
@@ -289,16 +406,50 @@ export default function LivePlacesScanner({
               type="text"
               className="input-dark"
               value={query}
+              readOnly={isBatchMode}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="e.g., Moroccan rugs & ceramics boutique Paris, boho concept store Berlin..."
-              style={{ width: '100%', paddingLeft: 38 }}
+              style={{ width: '100%', paddingLeft: 38, opacity: isBatchMode ? 0.85 : 1 }}
             />
           </div>
           <button type="submit" className="btn-primary" disabled={loading}>
             {loading ? <RefreshCw size={15} className="spin" /> : <Radar size={15} />}
-            {loading ? 'Scanning Live...' : 'Run Live Places Scan'}
+            {loading
+              ? (scanProgress ? `Scanning ${scanProgress.current}/${scanProgress.total}...` : 'Scanning Live...')
+              : (isBatchMode ? 'Run Multi-Scan Batch' : 'Run Live Places Scan')}
           </button>
+          {loading && isBatchMode && (
+            <button
+              type="button"
+              className="btn-secondary"
+              style={{ borderColor: 'rgba(239,68,68,0.5)', color: '#fca5a5' }}
+              onClick={() => {
+                stopRequestedRef.current = true;
+              }}
+            >
+              <Square size={14} /> Stop Scan
+            </button>
+          )}
         </form>
+
+        {scanProgress && (
+          <div style={{ marginTop: 12 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', color: 'var(--text-secondary)', marginBottom: 5 }}>
+              <span>Scanning: <strong>{scanProgress.label}</strong></span>
+              <span>{scanProgress.current} / {scanProgress.total} ({results.length} unique shops found)</span>
+            </div>
+            <div style={{ height: 7, borderRadius: 99, background: 'rgba(148,163,184,0.16)', overflow: 'hidden' }}>
+              <div
+                style={{
+                  width: `${Math.round((scanProgress.current / scanProgress.total) * 100)}%`,
+                  height: '100%',
+                  background: 'linear-gradient(90deg, #e6a15c, #38bdf8)',
+                  transition: 'width 0.25s ease',
+                }}
+              />
+            </div>
+          </div>
+        )}
 
         {error && (
           <div
@@ -327,7 +478,7 @@ export default function LivePlacesScanner({
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
             <div>
               <h3 style={{ fontSize: '1.05rem', fontWeight: 700 }}>
-                Live Discovery Results ({results.length} found in {selectedPreset.city})
+                Live Discovery Results ({results.length} unique shops found{selectedPreset.code === 'EU' ? ' across Europe' : ` in ${selectedPreset.city}`})
               </h3>
               <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
                 Results are fetched live on demand. Click <strong>Save to CRM</strong> to track a prospect and generate a custom craft pitch.
