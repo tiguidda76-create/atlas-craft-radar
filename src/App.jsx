@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
-  Radar, Users, Package, Compass, Settings, Sparkles, CheckCircle2, WifiOff
+  Radar, Users, Package, Compass, Settings, Sparkles, CheckCircle2, WifiOff,
+  Bot, FileText, Activity, BookOpen, Sun, Moon, MessageSquare, Copy, Check
 } from 'lucide-react';
 import SEED_PROSPECTS from './data/seed_prospects.json';
 import SEED_CATALOGUE from './data/catalogue.json';
@@ -8,21 +9,22 @@ import RadarAnalytics from './components/RadarAnalytics.jsx';
 import ProspectsCRM from './components/ProspectsCRM.jsx';
 import LivePlacesScanner from './components/LivePlacesScanner.jsx';
 import CatalogueStudio from './components/CatalogueStudio.jsx';
+import AiTeamHub from './components/AiTeamHub.jsx';
+import BillingStudio from './components/BillingStudio.jsx';
+import OperationsGuide from './components/OperationsGuide.jsx';
 import OutreachModal from './components/OutreachModal.jsx';
 import SettingsModal from './components/SettingsModal.jsx';
 
-const API_BASE =
-  typeof window !== 'undefined' &&
-  (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
-    ? ''
-    : '';
+const API_BASE = '';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('radar');
+  const [theme, setTheme] = useState('dark');
   const [prospects, setProspects] = useState(SEED_PROSPECTS);
   const [catalogue, setCatalogue] = useState(SEED_CATALOGUE);
   const [backendOnline, setBackendOnline] = useState(false);
   const [googlePlacesConfigured, setGooglePlacesConfigured] = useState(false);
+  const [copiedWa, setCopiedWa] = useState(false);
   const [artisanProfile, setArtisanProfile] = useState({
     brand: 'The Marrakech Collective',
     legal_name: 'AUTO-ENTREPRENEUR : HASSAN TIGUIDDA',
@@ -37,7 +39,6 @@ export default function App() {
     swift: '',
   });
 
-  // Cross-tab filters & shared Lookbook selection
   const [countryFilter, setCountryFilter] = useState('All');
   const [selectedCatalogueCategory, setSelectedCatalogueCategory] = useState('All');
   const [selectedCatalogueIds, setSelectedCatalogueIds] = useState(() => new Set());
@@ -160,168 +161,288 @@ export default function App() {
     });
   };
 
+  const copyWhatsAppLink = () => {
+    const clean = (artisanProfile.whatsapp || '+212632155430').replace(/[^0-9]/g, '');
+    navigator.clipboard.writeText(`https://wa.me/${clean}`);
+    setCopiedWa(true);
+    setTimeout(() => setCopiedWa(false), 1800);
+  };
+
+  const tabTitles = {
+    scanner: 'Scout & Live European Places Scanner',
+    prospects: 'Suivi Prospects — European B2B CRM',
+    radar: 'Radar Pulse — European Opportunity Overview',
+    aiteam: 'AI Team (24/7) — Hermes, Curator & Export Agents',
+    catalogue: 'The Marrakech Collective — 151 Categorized Crafts',
+    billing: 'Billing & Facturation — Auto-Entrepreneur Hassan Tiguidda',
+    health: 'Alertes, Santé API & Daily Queue',
+    guide: 'Guide Export Maroc → Europe & Scripts B2B',
+  };
+
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
-      {/* Top Executive Navigation Bar */}
-      <header
-        className="no-print"
-        style={{
-          position: 'sticky',
-          top: 0,
-          zIndex: 60,
-          background: 'rgba(7, 10, 18, 0.88)',
-          backdropFilter: 'blur(16px)',
-          borderBottom: '1px solid var(--border-glass)',
-          padding: '12px 24px',
-        }}
-      >
-        <div
-          style={{
-            maxWidth: 1440,
-            margin: '0 auto',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 16,
-            flexWrap: 'wrap',
-          }}
-        >
-          {/* Brand Identity */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+    <div className="kw-shell" data-theme={theme} style={{ background: 'var(--bg-dark)', color: 'var(--text-main)' }}>
+      {/* Left Sidebar (Radar Pulse / Atlas OS v3.0 Style) */}
+      <aside className="kw-sidebar no-print">
+        <div>
+          {/* Brand Logo */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '4px 8px 14px', borderBottom: '1px solid var(--border-subtle)' }}>
             <div
               style={{
-                width: 40,
-                height: 40,
-                borderRadius: 12,
+                width: 38,
+                height: 38,
+                borderRadius: 11,
                 background: 'linear-gradient(135deg, #e6a15c 0%, #b46927 100%)',
                 color: '#070a12',
                 display: 'grid',
                 placeItems: 'center',
-                boxShadow: '0 4px 16px rgba(230,161,92,0.38)',
+                boxShadow: '0 4px 14px rgba(230,161,92,0.35)',
+                flexShrink: 0,
               }}
             >
-              <Radar size={22} strokeWidth={2.4} />
+              <Radar size={20} strokeWidth={2.4} />
             </div>
             <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span style={{ fontWeight: 800, fontSize: '1.05rem', letterSpacing: '0.02em' }}>
-                  ATLAS CRAFT RADAR
-                </span>
-                <span className="badge badge-gold" style={{ fontSize: '0.66rem' }}>
-                  MARRAKECH · NO MOQ
-                </span>
-              </div>
-              <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)' }}>
-                The Marrakech Collective · European Wholesale & Boutique Intelligence
-              </div>
+              <div style={{ fontWeight: 800, fontSize: '0.95rem', letterSpacing: '0.02em' }}>Atlas Craft Pulse</div>
+              <div style={{ fontSize: '0.7rem', color: 'var(--gold-light)', fontWeight: 600 }}>Atlas OS • v3.0 · No MOQ</div>
             </div>
           </div>
 
-          {/* Primary Navigation Tabs */}
-          <nav style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            <button
-              className={`nav-tab ${activeTab === 'radar' ? 'active' : ''}`}
-              onClick={() => setActiveTab('radar')}
-            >
-              <Compass size={16} /> Radar Overview
+          {/* Section 1: Prospection & Closing */}
+          <div className="kw-section-label">Prospection & Closing</div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+            <button className={`kw-nav-item ${activeTab === 'scanner' ? 'active' : ''}`} onClick={() => setActiveTab('scanner')}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><Radar size={16} /> Scout & Scanner</span>
+              <span className="badge badge-sky" style={{ fontSize: '0.62rem', padding: '1px 6px' }}>90</span>
             </button>
-            <button
-              className={`nav-tab ${activeTab === 'prospects' ? 'active' : ''}`}
-              onClick={() => setActiveTab('prospects')}
-            >
-              <Users size={16} /> EU Prospects ({prospects.length})
+            <button className={`kw-nav-item ${activeTab === 'prospects' ? 'active' : ''}`} onClick={() => setActiveTab('prospects')}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><Users size={16} /> Suivi Prospects</span>
+              <span className="badge badge-emerald" style={{ fontSize: '0.62rem', padding: '1px 6px' }}>{prospects.length}</span>
             </button>
-            <button
-              className={`nav-tab ${activeTab === 'scanner' ? 'active' : ''}`}
-              onClick={() => setActiveTab('scanner')}
-            >
-              <Radar size={16} /> Live Places Scanner
+            <button className={`kw-nav-item ${activeTab === 'radar' ? 'active' : ''}`} onClick={() => setActiveTab('radar')}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><Compass size={16} /> Radar Overview</span>
             </button>
-            <button
-              className={`nav-tab ${activeTab === 'catalogue' ? 'active' : ''}`}
-              onClick={() => setActiveTab('catalogue')}
-            >
-              <Package size={16} /> Craft Catalogue ({catalogue.length})
+            <button className={`kw-nav-item ${activeTab === 'aiteam' ? 'active' : ''}`} onClick={() => setActiveTab('aiteam')}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><Bot size={16} /> AI Team</span>
+              <span className="badge badge-gold" style={{ fontSize: '0.62rem', padding: '1px 6px' }}>24/7</span>
             </button>
-          </nav>
+          </div>
 
-          {/* Right Status & Settings */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            {selectedCatalogueIds.size > 0 && (
-              <button
-                className="badge badge-gold"
-                style={{ cursor: 'pointer', padding: '6px 11px' }}
-                onClick={() => setActiveTab('catalogue')}
-              >
-                <Sparkles size={13} /> Lookbook: {selectedCatalogueIds.size}
-              </button>
-            )}
-            <span className={`badge ${backendOnline ? 'badge-emerald' : 'badge-muted'}`}>
-              {backendOnline ? <CheckCircle2 size={12} /> : <WifiOff size={12} />}
-              {backendOnline ? 'API Live' : 'Static Mode'}
-            </span>
-            <button className="btn-secondary" style={{ padding: '7px 12px' }} onClick={() => setShowSettings(true)}>
-              <Settings size={15} /> Settings
+          {/* Section 2: Catalogue & Lookbooks */}
+          <div className="kw-section-label">Catalogue & Offres</div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+            <button className={`kw-nav-item ${activeTab === 'catalogue' ? 'active' : ''}`} onClick={() => setActiveTab('catalogue')}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><Package size={16} /> Craft Catalogue</span>
+              <span className="badge badge-gold" style={{ fontSize: '0.62rem', padding: '1px 6px' }}>{catalogue.length}</span>
+            </button>
+          </div>
+
+          {/* Section 3: Operations & Billing */}
+          <div className="kw-section-label">Opérations & Billing</div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+            <button className={`kw-nav-item ${activeTab === 'billing' ? 'active' : ''}`} onClick={() => setActiveTab('billing')}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><FileText size={16} /> Billing / Factures</span>
+              <span className="badge badge-purple" style={{ fontSize: '0.62rem', padding: '1px 6px' }}>0% TVA</span>
+            </button>
+            <button className={`kw-nav-item ${activeTab === 'health' ? 'active' : ''}`} onClick={() => setActiveTab('health')}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><Activity size={16} /> Alertes & Santé</span>
+            </button>
+            <button className={`kw-nav-item ${activeTab === 'guide' ? 'active' : ''}`} onClick={() => setActiveTab('guide')}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><BookOpen size={16} /> Guide Export</span>
             </button>
           </div>
         </div>
-      </header>
 
-      {/* Main Content Container */}
-      <main style={{ maxWidth: 1440, width: '100%', margin: '0 auto', padding: '22px 24px 48px', flex: 1 }}>
-        {activeTab === 'radar' && (
-          <RadarAnalytics
-            prospects={prospects}
-            catalogue={catalogue}
-            onSelectCountry={(c) => setCountryFilter(c)}
-            onSelectCategory={(cat) => setSelectedCatalogueCategory(cat)}
-            onNavigate={(tab) => setActiveTab(tab)}
-          />
-        )}
+        {/* Sidebar Footer Quick Actions */}
+        <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 7 }}>
+          <button
+            className="btn-primary"
+            style={{ width: '100%', padding: '8px 12px', fontSize: '0.8rem' }}
+            onClick={() => setActiveTab('aiteam')}
+          >
+            <MessageSquare size={14} /> Répondre Prospect IA
+          </button>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+            <button className="btn-secondary" style={{ padding: '6px 8px', fontSize: '0.73rem' }} onClick={copyWhatsAppLink}>
+              {copiedWa ? <Check size={12} color="#10b981" /> : <Copy size={12} />} {copiedWa ? 'Copied' : 'Lien WA'}
+            </button>
+            <button className="btn-secondary" style={{ padding: '6px 8px', fontSize: '0.73rem' }} onClick={() => setShowSettings(true)}>
+              <Settings size={12} /> Settings
+            </button>
+          </div>
+          <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)', textAlign: 'center', marginTop: 2 }}>
+            Hassan Tiguidda · ICE 1161674000043
+          </div>
+        </div>
+      </aside>
 
-        {activeTab === 'prospects' && (
-          <ProspectsCRM
-            prospects={prospects}
-            catalogue={catalogue}
-            countryFilter={countryFilter}
-            onCountryFilterChange={setCountryFilter}
-            onAddProspect={handleAddProspect}
-            onUpdateStage={handleUpdateStage}
-            onDeleteProspect={handleDeleteProspect}
-            onOpenOutreach={(lead) => setOutreachProspect(lead)}
-            onOpenMatchedCatalogue={(cat) => {
-              setSelectedCatalogueCategory(cat);
-              setActiveTab('catalogue');
-            }}
-            apiBase={API_BASE}
-            onRefresh={loadBackendData}
-          />
-        )}
+      {/* Main OS Workspace */}
+      <div className="kw-main">
+        {/* Top Command Bar */}
+        <header className="kw-topbar no-print">
+          <div>
+            <div style={{ fontWeight: 800, fontSize: '0.98rem' }}>{tabTitles[activeTab] || 'Atlas Craft OS'}</div>
+            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+              The Marrakech Collective · Direct Artisan Wholesale & Small-Quantity Orders
+            </div>
+          </div>
 
-        {activeTab === 'scanner' && (
-          <LivePlacesScanner
-            apiBase={API_BASE}
-            googlePlacesConfigured={googlePlacesConfigured}
-            onOpenSettings={() => setShowSettings(true)}
-            onSaveProspect={handleAddProspect}
-            savedPlaceIds={savedPlaceIds}
-          />
-        )}
+          {/* Quick Market Filter Chips */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            {[
+              { label: '🇪🇺 All EU', val: 'All' },
+              { label: '🇫🇷 France', val: 'France' },
+              { label: '🇬🇧 UK', val: 'United Kingdom' },
+              { label: '🇩🇪 Germany', val: 'Germany' },
+              { label: '🇪🇸 Spain', val: 'Spain' },
+              { label: '🇩🇰 Denmark', val: 'Denmark' },
+            ].map((chip) => (
+              <button
+                key={chip.val}
+                onClick={() => {
+                  setCountryFilter(chip.val);
+                  if (activeTab !== 'prospects') setActiveTab('prospects');
+                }}
+                style={{
+                  padding: '4px 10px',
+                  borderRadius: 999,
+                  border: countryFilter === chip.val ? '1px solid var(--gold)' : '1px solid var(--border-subtle)',
+                  background: countryFilter === chip.val ? 'rgba(230,161,92,0.18)' : 'transparent',
+                  color: countryFilter === chip.val ? 'var(--gold-light)' : 'var(--text-secondary)',
+                  fontSize: '0.74rem',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                {chip.label}
+              </button>
+            ))}
 
-        {activeTab === 'catalogue' && (
-          <CatalogueStudio
-            catalogue={catalogue}
-            selectedCategory={selectedCatalogueCategory}
-            onSelectCategory={setSelectedCatalogueCategory}
-            selectedIds={selectedCatalogueIds}
-            onToggleSelect={toggleSelectCatalogue}
-            onSelectMany={selectManyCatalogue}
-            onClearSelection={() => setSelectedCatalogueIds(new Set())}
-            onUpdateItem={handleUpdateCatalogueItem}
-            artisanProfile={artisanProfile}
-          />
-        )}
-      </main>
+            {selectedCatalogueIds.size > 0 && (
+              <button
+                className="badge badge-gold"
+                style={{ cursor: 'pointer', padding: '5px 10px' }}
+                onClick={() => setActiveTab('catalogue')}
+              >
+                <Sparkles size={12} /> Lookbook: {selectedCatalogueIds.size}
+              </button>
+            )}
+
+            <button
+              className="btn-secondary"
+              style={{ padding: '6px 10px', fontSize: '0.76rem' }}
+              onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+            >
+              {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
+              {theme === 'dark' ? 'Clair' : 'Sombre'}
+            </button>
+
+            <span className={`badge ${backendOnline ? 'badge-emerald' : 'badge-muted'}`}>
+              {backendOnline ? <CheckCircle2 size={12} /> : <WifiOff size={12} />}
+              {backendOnline ? 'API Live' : 'Cloud Static'}
+            </span>
+          </div>
+        </header>
+
+        {/* Active Module Content */}
+        <main style={{ maxWidth: 1440, width: '100%', margin: '0 auto', padding: '20px 22px 48px', flex: 1 }}>
+          {activeTab === 'radar' && (
+            <RadarAnalytics
+              prospects={prospects}
+              catalogue={catalogue}
+              onSelectCountry={(c) => setCountryFilter(c)}
+              onSelectCategory={(cat) => setSelectedCatalogueCategory(cat)}
+              onNavigate={(tab) => setActiveTab(tab)}
+            />
+          )}
+
+          {activeTab === 'prospects' && (
+            <ProspectsCRM
+              prospects={prospects}
+              catalogue={catalogue}
+              countryFilter={countryFilter}
+              onCountryFilterChange={setCountryFilter}
+              onAddProspect={handleAddProspect}
+              onUpdateStage={handleUpdateStage}
+              onDeleteProspect={handleDeleteProspect}
+              onOpenOutreach={(lead) => setOutreachProspect(lead)}
+              onOpenMatchedCatalogue={(cat) => {
+                setSelectedCatalogueCategory(cat);
+                setActiveTab('catalogue');
+              }}
+              apiBase={API_BASE}
+              onRefresh={loadBackendData}
+            />
+          )}
+
+          {activeTab === 'scanner' && (
+            <LivePlacesScanner
+              apiBase={API_BASE}
+              googlePlacesConfigured={googlePlacesConfigured}
+              onOpenSettings={() => setShowSettings(true)}
+              onSaveProspect={handleAddProspect}
+              savedPlaceIds={savedPlaceIds}
+            />
+          )}
+
+          {activeTab === 'aiteam' && (
+            <AiTeamHub
+              apiBase={API_BASE}
+              catalogue={catalogue}
+              artisanProfile={artisanProfile}
+              onSelectRecommendedCards={(ids) => {
+                selectManyCatalogue(ids);
+                setActiveTab('catalogue');
+              }}
+            />
+          )}
+
+          {activeTab === 'catalogue' && (
+            <CatalogueStudio
+              catalogue={catalogue}
+              selectedCategory={selectedCatalogueCategory}
+              onSelectCategory={setSelectedCatalogueCategory}
+              selectedIds={selectedCatalogueIds}
+              onToggleSelect={toggleSelectCatalogue}
+              onSelectMany={selectManyCatalogue}
+              onClearSelection={() => setSelectedCatalogueIds(new Set())}
+              onUpdateItem={handleUpdateCatalogueItem}
+              artisanProfile={artisanProfile}
+            />
+          )}
+
+          {activeTab === 'billing' && (
+            <BillingStudio
+              apiBase={API_BASE}
+              backendOnline={backendOnline}
+              catalogue={catalogue}
+              prospects={prospects}
+              artisanProfile={artisanProfile}
+            />
+          )}
+
+          {activeTab === 'health' && (
+            <OperationsGuide
+              mode="health"
+              backendOnline={backendOnline}
+              googlePlacesConfigured={googlePlacesConfigured}
+              prospects={prospects}
+              catalogue={catalogue}
+              onOpenSettings={() => setShowSettings(true)}
+            />
+          )}
+
+          {activeTab === 'guide' && (
+            <OperationsGuide
+              mode="guide"
+              backendOnline={backendOnline}
+              googlePlacesConfigured={googlePlacesConfigured}
+              prospects={prospects}
+              catalogue={catalogue}
+              onOpenSettings={() => setShowSettings(true)}
+            />
+          )}
+        </main>
+      </div>
 
       {/* Modals */}
       {outreachProspect && (

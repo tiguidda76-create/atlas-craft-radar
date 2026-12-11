@@ -127,8 +127,31 @@ def init_db() -> None:
         )
         """
     )
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS invoices (
+            id TEXT PRIMARY KEY,
+            invoice_number TEXT NOT NULL,
+            doc_type TEXT DEFAULT 'Facture Proforma',
+            client_name TEXT NOT NULL,
+            client_country TEXT DEFAULT 'France',
+            client_address TEXT DEFAULT '',
+            client_email TEXT DEFAULT '',
+            currency TEXT DEFAULT 'EUR',
+            items_json TEXT DEFAULT '[]',
+            shipping_cost REAL DEFAULT 0,
+            discount REAL DEFAULT 0,
+            total_amount REAL DEFAULT 0,
+            status TEXT DEFAULT 'Draft',
+            issue_date TEXT NOT NULL,
+            due_date TEXT DEFAULT '',
+            include_bank INTEGER DEFAULT 1,
+            notes TEXT DEFAULT '',
+            created_at TEXT NOT NULL
+        )
+        """
+    )
     conn.commit()
-
     # Seed verified European prospects if table is empty
     cur.execute("SELECT COUNT(*) FROM prospects")
     count = cur.fetchone()[0]
@@ -259,6 +282,44 @@ class OutreachGenerateRequest(BaseModel):
     categories: List[str] = Field(default_factory=list)
     selected_skus: List[str] = Field(default_factory=list)
     custom_focus: str = ""
+
+
+class InvoiceLineItem(BaseModel):
+    ref: str = ""
+    description: str
+    qty: int = 1
+    unit_price: float = 0.0
+
+
+class InvoiceCreate(BaseModel):
+    invoice_number: Optional[str] = None
+    doc_type: str = "Facture Proforma"
+    client_name: str
+    client_country: str = "France"
+    client_address: str = ""
+    client_email: str = ""
+    currency: str = "EUR"
+    items: List[InvoiceLineItem] = Field(default_factory=list)
+    shipping_cost: float = 0.0
+    discount: float = 0.0
+    status: str = "Draft"
+    issue_date: Optional[str] = None
+    due_date: str = ""
+    include_bank: bool = True
+    notes: str = ""
+
+
+class InvoiceStatusUpdate(BaseModel):
+    status: str
+
+
+class AiTeamRequest(BaseModel):
+    agent: str = "hermes"  # scout | hermes | curator | logistics
+    prompt: str
+    language: str = "fr"
+    prospect_name: str = ""
+    country: str = "France"
+    budget_eur: Optional[float] = None
 
 
 # ---------------------------------------------------------------------------
@@ -917,6 +978,206 @@ def generate_outreach(req: OutreachGenerateRequest):
         )
 
     return {"subject": subject, "body": body, "language": lang}
+
+
+# ---------------------------------------------------------------------------
+# Billing & Facturation Endpoints (Auto-Entrepreneur Hassan Tiguidda)
+# ---------------------------------------------------------------------------
+
+def row_to_invoice(row: sqlite3.Row) -> Dict[str, Any]:
+    d = dict(row)
+    try:
+        d["items"] = json.loads(d.pop("items_json", "[]") or "[]")
+    except Exception:
+        d["items"] = []
+    d["include_bank"] = bool(d.get("include_bank", 1))
+    return d
+
+
+@app.get("/api/invoices")
+def list_invoices():
+    conn = get_conn()
+    rows = conn.execute("SELECT * FROM invoices ORDER BY created_at DESC").fetchall()
+    conn.close()
+    items = [row_to_invoice(r) for r in rows]
+    total_eur = sum(i["total_amount"] for i in items if i["currency"] == "EUR")
+    paid_eur = sum(i["total_amount"] for i in items if i["currency"] == "EUR" and i["status"] == "Paid")
+    pending_eur = sum(i["total_amount"] for i in items if i["currency"] == "EUR" and i["status"] in ("Sent", "Deposit Paid"))
+    return {
+        "total_count": len(items),
+        "summary": {
+            "total_eur": round(total_eur, 2),
+            "paid_eur": round(paid_eur, 2),
+            "pending_eur": round(pending_eur, 2),
+        },
+        "items": items,
+    }
+
+
+@app.post("/api/invoices")
+def create_invoice(payload: InvoiceCreate):
+    conn = get_conn()
+    now = datetime.now(timezone.utc)
+    count = conn.execute("SELECT COUNT(*) FROM invoices").fetchone()[0]
+    prefix = "DEV" if "Devis" in payload.doc_type else ("PRO" if "Proforma" in payload.doc_type else "FAC")
+    inv_num = payload.invoice_number or f"{prefix}-{now.strftime('%Y%m')}-{count + 1:03d}"
+    inv_id = f"inv-{uuid.uuid4().hex[:8]}"
+    subtotal = sum(max(0, it.qty) * max(0.0, it.unit_price) for it in payload.items)
+    total = max(0.0, round(subtotal + payload.shipping_cost - payload.discount, 2))
+    issue_date = payload.issue_date or now.strftime("%Y-%m-%d")
+
+    conn.execute(
+        """
+        INSERT INTO invoices (
+            id, invoice_number, doc_type, client_name, client_country, client_address,
+            client_email, currency, items_json, shipping_cost, discount, total_amount,
+            status, issue_date, due_date, include_bank, notes, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            inv_id,
+            inv_num,
+            payload.doc_type,
+            payload.client_name,
+            payload.client_country,
+            payload.client_address,
+            payload.client_email,
+            payload.currency,
+            json.dumps([it.model_dump() for it in payload.items], ensure_ascii=False),
+            payload.shipping_cost,
+            payload.discount,
+            total,
+            payload.status,
+            issue_date,
+            payload.due_date,
+            1 if payload.include_bank else 0,
+            payload.notes,
+            now.isoformat(),
+        ),
+    )
+    conn.commit()
+    row = conn.execute("SELECT * FROM invoices WHERE id = ?", (inv_id,)).fetchone()
+    conn.close()
+    return {"status": "created", "item": row_to_invoice(row)}
+
+
+@app.patch("/api/invoices/{inv_id}")
+def update_invoice_status(inv_id: str, payload: InvoiceStatusUpdate):
+    conn = get_conn()
+    existing = conn.execute("SELECT * FROM invoices WHERE id = ?", (inv_id,)).fetchone()
+    if not existing:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Invoice not found")
+    conn.execute("UPDATE invoices SET status = ? WHERE id = ?", (payload.status, inv_id))
+    conn.commit()
+    row = conn.execute("SELECT * FROM invoices WHERE id = ?", (inv_id,)).fetchone()
+    conn.close()
+    return {"status": "updated", "item": row_to_invoice(row)}
+
+
+@app.delete("/api/invoices/{inv_id}")
+def delete_invoice(inv_id: str):
+    conn = get_conn()
+    conn.execute("DELETE FROM invoices WHERE id = ?", (inv_id,))
+    conn.commit()
+    conn.close()
+    return {"status": "deleted", "id": inv_id}
+
+
+# ---------------------------------------------------------------------------
+# AI Team Multi-Agent Command Endpoint (Scout, Hermes, Curator, Logistics)
+# ---------------------------------------------------------------------------
+
+@app.post("/api/ai-team/assist")
+def ai_team_assist(req: AiTeamRequest):
+    env = load_env_file()
+    brand = env.get("ARTISAN_BRAND_NAME", "The Marrakech Collective")
+    wa = env.get("ARTISAN_WHATSAPP", "+212 632 155 430")
+    em = env.get("ARTISAN_EMAIL", "tiguidda76@gmail.com")
+    catalogue = load_catalogue()
+    low = req.prompt.lower()
+    lang = (req.language or "fr").lower()
+
+    if req.agent == "curator":
+        budget = req.budget_eur or 450.0
+        # Match keywords from prompt against real 151-card catalogue
+        matched = []
+        for item in catalogue:
+            hay = f"{item.get('title_en','')} {item.get('title_fr','')} {item.get('category','')} {item.get('description','')}".lower()
+            score = sum(1 for tok in low.split() if len(tok) > 3 and tok in hay)
+            if score > 0 or not matched:
+                matched.append((score, item))
+        matched.sort(key=lambda x: (-x[0], x[1].get("min_price_eur") or 40))
+        top_items = [m[1] for m in matched[:8]]
+        lines = [
+            f"• {it['card_number']} — {it['title_en']} ({it['category']}) · {it['price_display']}"
+            for it in top_items
+        ]
+        reply = (
+            f"Catalogue Curator IA — Recommended Marrakech Selection (~€{int(budget)} Starter Pack, No MOQ):\n\n"
+            + "\n".join(lines)
+            + f"\n\nTip: Because you offer No MOQ, pitch this as a risk-free 6–8 piece discovery box for {req.country} with a 2.5x–3x boutique retail margin."
+        )
+        return {"agent": "curator", "reply": reply, "recommended_items": top_items}
+
+    if req.agent == "logistics":
+        reply = (
+            f"Export & Logistics IA — Marrakech → {req.country} Playbook:\n\n"
+            "1. Small & Sample Orders (1–30 kg, No MOQ):\n"
+            "   • Carrier: DHL Express / FedEx International Priority / Chronopost Maroc (3–5 business days door-to-door).\n"
+            "   • Best for: Straw bags, placemats, wooden trays, leather sconces, raffia mirrors.\n"
+            "2. Bulk & Wholesale Orders (30 kg – Pallet / Groupage):\n"
+            "   • Road freight groupage Marrakech → Tangier Med → Algeciras / Marseille / Paris / Benelux (7–12 days, much lower cost per unit).\n"
+            "   • Fragile ceramics & Zellige trays: Double-walled cartons + foam separation + wooden crate for pallets.\n"
+            "3. Key Customs HS Codes (EU Import):\n"
+            "   • Wooden tableware & trays: 4419.90 | Wicker/Doum baskets & bags: 4602.19\n"
+            "   • Lamps & natural fiber lighting: 9405.19 / 9405.29 | Ceramic tableware/pottery: 6912.00 | Handwoven wool rugs: 5701.10\n"
+            "4. Auto-Entrepreneur Documents:\n"
+            "   • Commercial Invoice / Facture Proforma with ICE 1161674000043 + Art 91-II-1° CGI VAT exemption + Packing List.\n"
+            "   • For orders > €6,000, EUR.1 movement certificate grants 0% customs duty under the EU–Morocco Association Agreement."
+        )
+        return {"agent": "logistics", "reply": reply, "recommended_items": []}
+
+    if req.agent == "scout":
+        reply = (
+            f"Scout IA — High-Conversion Hunting Strategy for {req.country}:\n\n"
+            f"Target Prompt: \"{req.prompt}\"\n\n"
+            "1. Highest-Yield Search Angles in Live Places Scanner:\n"
+            "   • Independent Boho & Mediterranean Concept Stores (highest margin, love No-MOQ trial boxes)\n"
+            "   • Boutique Hotels, Riads-Style Cafés & Beach Clubs (order lighting + wooden platters + woven tables)\n"
+            "   • Regional Homeware Wholesalers (pitch 20–30% volume tiers + custom sizing)\n"
+            "2. Daily 15-Minute Routine:\n"
+            "   • Scan 1 new city + niche → Save top 10 shops with ≥ 4.4★ & active websites → Send 10 short-subject Gmail/WhatsApp pitches with 8 selected catalogue cards."
+        )
+        return {"agent": "scout", "reply": reply, "recommended_items": []}
+
+    # Default: Hermes IA (Closer & Prospect Reply Assistant)
+    client = req.prospect_name or "Partner"
+    if lang == "fr":
+        reply = (
+            f"Bonjour {client},\n\n"
+            "Merci beaucoup pour votre retour !\n\n"
+            "Concernant votre demande : nous travaillons en direct depuis notre atelier à Marrakech sans aucun minimum de commande (No MOQ). "
+            "Vous pouvez donc commencer par quelques pièces échantillons ou composer un assortiment sur mesure selon vos dimensions et coloris.\n\n"
+            "• Délai de préparation : 3 à 7 jours ouvrés selon les pièces\n"
+            f"• Expédition porte-à-porte vers {req.country} (DHL Express pour petits colis / groupage pour gros volumes)\n"
+            "• Facture Proforma établie en EUR (Auto-Entrepreneur ICE 1161674000043, exonéré de TVA)\n\n"
+            "Dites-moi simplement les références qui vous intéressent et je vous envoie le devis détaillé avec frais de port dès aujourd'hui.\n\n"
+            f"Bien cordialement,\nHassan Tiguidda — {brand}\nWhatsApp: {wa} | Email: {em}"
+        )
+    else:
+        reply = (
+            f"Hello {client},\n\n"
+            "Thank you so much for getting back to us!\n\n"
+            "To answer your question: we craft and ship directly from our workshop in Marrakech with **no minimum order quantity (No MOQ)**, "
+            "so you can easily start with a small sample selection or request custom colors/sizes.\n\n"
+            "• Lead time: 3–7 business days depending on pieces\n"
+            f"• Door-to-door shipping to {req.country} (DHL Express for small boxes / road groupage for wholesale pallets)\n"
+            "• Official Proforma Invoice in EUR (Auto-Entrepreneur ICE 1161674000043)\n\n"
+            "Simply let me know which references caught your eye and I'll send over a quick quote with shipping today.\n\n"
+            f"Warm regards,\nHassan Tiguidda — {brand}\nWhatsApp: {wa} | Email: {em}"
+        )
+    return {"agent": "hermes", "reply": reply, "recommended_items": []}
 
 
 if __name__ == "__main__":

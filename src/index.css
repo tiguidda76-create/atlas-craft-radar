@@ -296,6 +296,132 @@ body {
   background: rgba(230, 161, 92, 0.05);
 }
 
+/* Knowledge Work OS Sidebar Shell (matches Atlas OS v3.0) */
+.kw-shell {
+  display: flex;
+  min-height: 100vh;
+}
+
+.kw-sidebar {
+  width: 248px;
+  flex-shrink: 0;
+  background: rgba(9, 12, 20, 0.94);
+  border-right: 1px solid var(--border-glass);
+  padding: 16px 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+}
+
+.kw-section-label {
+  font-size: 0.67rem;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  color: var(--text-muted);
+  padding: 12px 10px 6px;
+  text-transform: uppercase;
+}
+
+.kw-nav-item {
+  width: 100%;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--text-secondary);
+  border-radius: 10px;
+  padding: 9px 11px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  text-align: left;
+}
+
+.kw-nav-item:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-main);
+}
+
+.kw-nav-item.active {
+  background: linear-gradient(135deg, rgba(230, 161, 92, 0.2), rgba(230, 161, 92, 0.07));
+  border-color: rgba(230, 161, 92, 0.45);
+  color: var(--gold-light);
+}
+
+.kw-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.kw-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: rgba(7, 10, 18, 0.88);
+  backdrop-filter: blur(16px);
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 11px 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+/* Light Theme Override */
+[data-theme='light'] {
+  --bg-dark: #f4f6fa;
+  --bg-elevated: #ffffff;
+  --card-bg: rgba(255, 255, 255, 0.94);
+  --card-bg-strong: #ffffff;
+  --border-glass: rgba(180, 115, 45, 0.25);
+  --border-subtle: rgba(15, 23, 42, 0.1);
+  --text-main: #0f172a;
+  --text-secondary: #334155;
+  --text-muted: #64748b;
+  --gold-light: #b45309;
+}
+
+[data-theme='light'] .kw-sidebar {
+  background: #ffffff;
+}
+
+[data-theme='light'] .kw-topbar {
+  background: rgba(255, 255, 255, 0.92);
+}
+
+[data-theme='light'] .input-dark {
+  background: #f8fafc;
+  color: #0f172a;
+  border-color: rgba(15, 23, 42, 0.18);
+}
+
+[data-theme='light'] .data-table th {
+  background: #f1f5f9;
+}
+
+@media (max-width: 920px) {
+  .kw-shell {
+    flex-direction: column;
+  }
+  .kw-sidebar {
+    width: 100%;
+    height: auto;
+    position: relative;
+    border-right: none;
+    border-bottom: 1px solid var(--border-glass);
+  }
+}
+
 /* Print styles for custom client PDF lookbooks */
 @media print {
   body {
