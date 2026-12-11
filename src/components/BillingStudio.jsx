@@ -14,7 +14,13 @@ export default function BillingStudio({
   prospects,
   artisanProfile,
 }) {
-  const [invoices, setInvoices] = useState([]);
+  const [invoices, setInvoices] = useState(() => {
+    try {
+      const saved = localStorage.getItem('atlas_craft_invoices_v1');
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    return [];
+  });
   const [showBuilder, setShowBuilder] = useState(false);
   const [activeDoc, setActiveDoc] = useState(null);
 
@@ -47,6 +53,12 @@ export default function BillingStudio({
       // ignore
     }
   };
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('atlas_craft_invoices_v1', JSON.stringify(invoices));
+    } catch {}
+  }, [invoices]);
 
   useEffect(() => {
     loadInvoices();

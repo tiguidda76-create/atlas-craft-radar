@@ -20,7 +20,16 @@ const API_BASE = '';
 export default function App() {
   const [activeTab, setActiveTab] = useState('radar');
   const [theme, setTheme] = useState('dark');
-  const [prospects, setProspects] = useState(SEED_PROSPECTS);
+  const [prospects, setProspects] = useState(() => {
+    try {
+      const saved = localStorage.getItem('atlas_craft_prospects_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {}
+    return SEED_PROSPECTS;
+  });
   const [catalogue, setCatalogue] = useState(SEED_CATALOGUE);
   const [backendOnline, setBackendOnline] = useState(false);
   const [googlePlacesConfigured, setGooglePlacesConfigured] = useState(false);
@@ -50,26 +59,35 @@ export default function App() {
       const healthResp = await fetch(`${API_BASE}/api/health`);
       if (!healthResp.ok) throw new Error('offline');
       const health = await healthResp.json();
-      setBackendOnline(true);
+      const isLocalFastApi = Boolean(health.service && !health.service.includes('Vercel'));
+      setBackendOnline(isLocalFastApi);
       setGooglePlacesConfigured(Boolean(health.google_places_configured));
       if (health.artisan_profile) setArtisanProfile(health.artisan_profile);
 
-      const [pResp, cResp] = await Promise.all([
-        fetch(`${API_BASE}/api/prospects`),
-        fetch(`${API_BASE}/api/catalogue`),
-      ]);
-      if (pResp.ok) {
-        const pData = await pResp.json();
-        if (Array.isArray(pData.items)) setProspects(pData.items);
-      }
-      if (cResp.ok) {
-        const cData = await cResp.json();
-        if (Array.isArray(cData.items) && cData.items.length > 0) setCatalogue(cData.items);
+      if (isLocalFastApi) {
+        const [pResp, cResp] = await Promise.all([
+          fetch(`${API_BASE}/api/prospects`),
+          fetch(`${API_BASE}/api/catalogue`),
+        ]);
+        if (pResp.ok) {
+          const pData = await pResp.json();
+          if (Array.isArray(pData.items)) setProspects(pData.items);
+        }
+        if (cResp.ok) {
+          const cData = await cResp.json();
+          if (Array.isArray(cData.items) && cData.items.length > 0) setCatalogue(cData.items);
+        }
       }
     } catch {
       setBackendOnline(false);
     }
   };
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('atlas_craft_prospects_v1', JSON.stringify(prospects));
+    } catch {}
+  }, [prospects]);
 
   useEffect(() => {
     loadBackendData();

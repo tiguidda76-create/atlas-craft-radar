@@ -83,7 +83,14 @@ export default function LivePlacesScanner({
           page_token: pageToken || undefined,
         }),
       });
-      const data = await resp.json();
+      const rawText = await resp.text();
+      let data = {};
+      try {
+        data = JSON.parse(rawText);
+      } catch {
+        setError(`Places API returned non-JSON response (HTTP ${resp.status}). Refresh the page or check backend status.`);
+        return;
+      }
       if (!resp.ok) {
         const detail = data?.detail;
         setError(
