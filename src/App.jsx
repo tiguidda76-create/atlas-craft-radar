@@ -15,6 +15,7 @@ import BillingStudio from './components/BillingStudio.jsx';
 import OperationsGuide from './components/OperationsGuide.jsx';
 import OutreachModal from './components/OutreachModal.jsx';
 import SettingsModal from './components/SettingsModal.jsx';
+import CopilotDrawer from './components/CopilotDrawer.jsx';
 
 const API_BASE = '';
 
@@ -65,6 +66,8 @@ export default function App() {
   const [swarmQueue, setSwarmQueue] = useState([]);
   const [swarmIndex, setSwarmIndex] = useState(0);
   const [showSettings, setShowSettings] = useState(false);
+  const [showCopilot, setShowCopilot] = useState(false);
+  const [externalScanTrigger, setExternalScanTrigger] = useState(null);
 
   const loadBackendData = async () => {
     try {
@@ -282,6 +285,72 @@ export default function App() {
     setTimeout(() => setCopiedWa(false), 1800);
   };
 
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setShowCopilot((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const executeCopilotAction = (action) => {
+    if (!action) return;
+    if (action.type === 'set_theme') {
+      setTheme(action.value || 'dark');
+    } else if (action.type === 'navigate') {
+      if (action.country) setCountryFilter(action.country);
+      if (action.tab) setActiveTab(action.tab);
+    } else if (action.type === 'run_scan') {
+      setActiveTab('scanner');
+      setExternalScanTrigger({
+        id: Date.now(),
+        city: action.city || 'Paris',
+        nicheId: action.nicheId || 'concept',
+      });
+    } else if (action.type === 'launch_pitch_swarm') {
+      const targetCountry = action.country || 'All';
+      setCountryFilter(targetCountry);
+      setActiveTab('prospects');
+      const pool = prospects.filter(
+        (p) => (targetCountry === 'All' || p.country === targetCountry) && p.stage === 'New'
+      );
+      const queue = pool.length > 0 ? pool : prospects.filter((p) => targetCountry === 'All' || p.country === targetCountry);
+      if (queue.length > 0) {
+        setSwarmQueue(queue);
+        setSwarmIndex(0);
+        setOutreachProspect(queue[0]);
+        setShowCopilot(false);
+      }
+    } else if (action.type === 'open_catalogue') {
+      const cat = action.category || 'All';
+      setSelectedCatalogueCategory(cat);
+      setActiveTab('catalogue');
+      if (action.autoSelectCount > 0) {
+        const matches = catalogue
+          .filter((c) => cat === 'All' || c.category === cat)
+          .slice(0, action.autoSelectCount)
+          .map((c) => c.id);
+        selectManyCatalogue(matches);
+      }
+    } else if (action.type === 'open_url' && action.url) {
+      window.open(action.url, '_blank', 'noreferrer');
+    }
+  };
+
+  const dashboardContext = useMemo(
+    () => ({
+      totalProspects: prospects.length,
+      untouchedCount: prospects.filter((p) => p.stage === 'New').length,
+      missingEmailCount: prospects.filter((p) => !p.email).length,
+      catalogueCount: catalogue.length,
+      activeTab,
+    }),
+    [prospects, catalogue, activeTab]
+  );
+
   const tabTitles = {
     scanner: 'Scout & Live European Places Scanner',
     prospects: 'Suivi Prospects — European B2B CRM',
@@ -469,11 +538,20 @@ export default function App() {
               href="https://marrakech-collective-catalogue.vercel.app"
               target="_blank"
               rel="noreferrer"
-              className="btn-primary"
-              style={{ padding: '6px 12px', fontSize: '0.76rem', textDecoration: 'none' }}
+              className="btn-secondary"
+              style={{ padding: '6px 11px', fontSize: '0.76rem', textDecoration: 'none', borderColor: 'var(--gold)', color: 'var(--gold-light)' }}
             >
               <ExternalLink size={13} /> Website Catalogue
             </a>
+
+            <button
+              className="btn-primary"
+              style={{ padding: '6px 12px', fontSize: '0.76rem' }}
+              onClick={() => setShowCopilot(true)}
+              title="Open Atlas Copilot AI Manager (Ctrl+K)"
+            >
+              <Bot size={14} /> Copilot <span style={{ opacity: 0.72, fontSize: '0.68rem' }}>⌘K</span>
+            </button>
 
             <button
               className="btn-secondary"
@@ -542,6 +620,7 @@ export default function App() {
               onSaveProspect={handleAddProspect}
               onOpenOutreach={(lead) => setOutreachProspect(lead)}
               savedPlaceIds={savedPlaceIds}
+              externalScanTrigger={externalScanTrigger}
             />
           </div>
 
@@ -653,6 +732,14 @@ export default function App() {
           onSaved={loadBackendData}
         />
       )}
+
+      <CopilotDrawer
+        open={showCopilot}
+        onClose={() => setShowCopilot(false)}
+        apiBase={API_BASE}
+        dashboardContext={dashboardContext}
+        onExecuteAction={executeCopilotAction}
+      />
     </div>
   );
 }

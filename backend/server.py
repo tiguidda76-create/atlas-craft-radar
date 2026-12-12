@@ -348,6 +348,11 @@ class WebsiteEnrichRequest(BaseModel):
     website: str
 
 
+class CopilotChatRequest(BaseModel):
+    message: str
+    context: Dict[str, Any] = Field(default_factory=dict)
+
+
 # ---------------------------------------------------------------------------
 # Health & Configuration Endpoints
 # ---------------------------------------------------------------------------
@@ -1474,6 +1479,154 @@ async def enrich_website(req: WebsiteEnrichRequest):
         "contact_url": contact_url or website,
         "site_title": site_title,
         "site_description": site_desc,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Atlas Copilot AI Manager — Natural Language Q&A + Dashboard Orchestrator
+# ---------------------------------------------------------------------------
+
+COPILOT_CITIES = [
+    ("paris", "Paris", "France"), ("marseille", "Marseille", "France"), ("lyon", "Lyon", "France"),
+    ("bordeaux", "Bordeaux", "France"), ("london", "London", "United Kingdom"), ("amsterdam", "Amsterdam", "Netherlands"),
+    ("antwerp", "Antwerp", "Belgium"), ("brussels", "Brussels", "Belgium"), ("berlin", "Berlin", "Germany"),
+    ("munich", "Munich", "Germany"), ("barcelona", "Barcelona", "Spain"), ("madrid", "Madrid", "Spain"),
+    ("rome", "Rome", "Italy"), ("milan", "Milan", "Italy"), ("copenhagen", "Copenhagen", "Denmark"),
+    ("stockholm", "Stockholm", "Sweden"), ("zurich", "Zurich", "Switzerland"), ("lisbon", "Lisbon", "Portugal"),
+]
+
+COPILOT_COUNTRIES = [
+    "France", "United Kingdom", "Netherlands", "Belgium", "Germany",
+    "Spain", "Italy", "Denmark", "Sweden", "Switzerland", "Portugal",
+]
+
+COPILOT_CATS = [
+    ("Wooden Tableware & Trays", ["wood", "tray", "platter", "bois", "plateau", "tableware", "zellige"]),
+    ("Furniture & Tables", ["furniture", "table", "bench", "stool", "banc", "tabouret", "mobilier"]),
+    ("Lighting & Pendants", ["lamp", "light", "pendant", "suspension", "luminaire", "sconce", "lantern"]),
+    ("Baskets & Straw Bags", ["basket", "bag", "tote", "straw", "cabas", "panier", "vannerie", "couffin"]),
+    ("Mirrors & Wall Decor", ["mirror", "miroir", "wall", "mural", "raffia", "sunburst"]),
+    ("Ceramics & Pottery", ["ceramic", "pottery", "glass", "beldi", "céramique", "tamegroute"]),
+    ("Rugs & Textiles", ["rug", "carpet", "kilim", "berber", "tapis", "plaid", "throw", "textile"]),
+    ("Home Decor & Objects", ["brass", "decor", "object", "laiton", "box"]),
+]
+
+
+@app.post("/api/copilot/chat")
+def copilot_chat(req: CopilotChatRequest):
+    low = req.message.strip().lower()
+    ctx = req.context or {}
+    total_prospects = ctx.get("totalProspects", 59)
+    untouched = ctx.get("untouchedCount", 59)
+    missing_emails = ctx.get("missingEmailCount", 40)
+    cat_count = ctx.get("catalogueCount", len(load_catalogue()))
+    actions: List[Dict[str, Any]] = []
+
+    matched_city = next((c for c in COPILOT_CITIES if c[0] in low), None)
+    matched_country = next((c for c in COPILOT_COUNTRIES if c.lower() in low), "")
+    if not matched_country:
+        if "uk" in low or "britain" in low:
+            matched_country = "United Kingdom"
+        elif matched_city:
+            matched_country = matched_city[2]
+    matched_cat = next((name for name, kws in COPILOT_CATS if any(k in low for k in kws)), None)
+
+    if any(k in low for k in ["light mode", "clair", "white theme"]):
+        actions.append({"type": "set_theme", "value": "light", "label": "Switch to Light Mode"})
+        return {"reply": "Done! Switched Atlas Craft Pulse to **Light Mode (Clair)**.", "actions": actions}
+    if any(k in low for k in ["dark mode", "sombre"]):
+        actions.append({"type": "set_theme", "value": "dark", "label": "Switch to Dark Mode"})
+        return {"reply": "Done! Switched Atlas Craft Pulse back to **Dark Mode**.", "actions": actions}
+
+    if any(k in low for k in ["scan", "hunt", "chasser", "find boutique", "find shop", "find wholesaler"]) and "email" not in low:
+        city_name = "All EU Cities" if ("all cit" in low or "all eu" in low) else (matched_city[1] if matched_city else "Paris")
+        niche_id = "concept"
+        if "wholesaler" in low or "grossiste" in low:
+            niche_id = "wholesale"
+        elif "moroccan" in low or "maroc" in low:
+            niche_id = "moroccan"
+        elif "rug" in low or "tapis" in low:
+            niche_id = "rugs"
+        elif "ceramic" in low or "céramique" in low:
+            niche_id = "ceramics"
+        elif "all niche" in low:
+            niche_id = "all"
+        actions.append({"type": "run_scan", "city": city_name, "nicheId": niche_id, "label": f"Live Scan: {city_name} ({niche_id})"})
+        return {
+            "reply": f"Launching **Live Places Scanner** for **{city_name}** ({niche_id} niche). Results stay pinned in your queue until you save them to CRM!",
+            "actions": actions,
+        }
+
+    if any(k in low for k in ["pitch swarm", "launch swarm", "start pitching", "swarm pitch"]):
+        actions.append({"type": "launch_pitch_swarm", "country": matched_country or "All", "label": f"Launch Pitch Swarm ({matched_country or 'All EU'})"})
+        return {
+            "reply": f"Opening **10X Pitch Swarm** for **{matched_country or 'All European'}** prospects! Each lead auto-hunts its public email & Instagram and gives you 1-click Gmail / WhatsApp / IG DM.",
+            "actions": actions,
+        }
+
+    if "email" in low and any(k in low for k in ["find", "enrich", "missing", "swarm"]):
+        actions.append({"type": "navigate", "tab": "prospects", "country": matched_country or "All", "label": "Open EU Prospects CRM"})
+        return {
+            "reply": f"You currently have **{missing_emails}** prospects without an email yet. I've opened **EU Prospects** — click **⚡ Swarm Find Emails** at the top right to crawl their sites automatically!",
+            "actions": actions,
+        }
+
+    if any(k in low for k in ["invoice", "facture", "devis", "proforma", "billing", "rib", "swift", "tva"]):
+        actions.append({"type": "navigate", "tab": "billing", "label": "Open Billing & Factures"})
+        return {
+            "reply": "Opened **Billing & Factures**! Your Auto-Entrepreneur Hassan Tiguidda profile (**ICE 1161674000043**, **0% TVA Art 91-II-1° CGI**) is pre-loaded. Click **+ New Quote / Invoice** to pick crafts from your catalogue and print a legal PDF.",
+            "actions": actions,
+        }
+
+    if any(k in low for k in ["edit catalogue", "add article", "remove article", "delete article", "upload photo"]):
+        actions.append({"type": "navigate", "tab": "manage_catalogue", "label": "Open Edit Catalogue (+/-)"})
+        return {
+            "reply": "Opened **Edit Catalogue (`+/-`)** where you can upload new photos, update prices/categories, remove articles, and click **Publish Live to Website**.",
+            "actions": actions,
+        }
+
+    if matched_cat or any(k in low for k in ["catalogue", "starter pack", "bundle", "curate", "lookbook", "pieces"]):
+        target_cat = matched_cat or "All"
+        auto_sel = 6 if any(k in low for k in ["pack", "bundle", "curate"]) else 0
+        actions.append({"type": "open_catalogue", "category": target_cat, "autoSelectCount": auto_sel, "label": f"Open Catalogue: {target_cat}"})
+        extra = " I also pre-selected 6 top pieces into your **PDF Lookbook**!" if auto_sel else ""
+        return {"reply": f"Opened **Craft Catalogue** filtered to **{target_cat}** ({cat_count} total handcrafted pieces).{extra}", "actions": actions}
+
+    if any(k in low for k in ["ship", "dhl", "fedex", "pallet", "customs", "hs code", "douane", "livraison", "eur.1"]):
+        actions.append({"type": "navigate", "tab": "guide", "label": "Open Export Guide"})
+        return {
+            "reply": (
+                "**Marrakech → Europe Export Cheat Sheet:**\n"
+                "• **1–30 kg (No-MOQ Samples):** DHL Express / FedEx Priority (3–5 days door-to-door).\n"
+                "• **30 kg – Pallet (Wholesale Bulk):** Road groupage via Tangier Med → EU (7–12 days).\n"
+                "• **Key HS Codes:** Wooden trays `4419.90` · Doum baskets `4602.19` · Lamps `9405.19` · Ceramics `6912.00` · Rugs `5701.10`.\n"
+                "• **Duty-Free EU:** Orders > €6,000 qualify for 0% duty with an **EUR.1 Certificate**."
+            ),
+            "actions": actions,
+        }
+
+    if matched_country or any(k in low for k in ["wholesaler", "prospect", "crm", "client"]):
+        actions.append({"type": "navigate", "tab": "prospects", "country": matched_country or "All", "label": f"View Prospects ({matched_country or 'All EU'})"})
+        return {"reply": f"Switched to **EU Prospects CRM**{f' filtered to **{matched_country}**' if matched_country else ''}. Click **⚡ Swarm Find Emails** or **⚡ Pitch Swarm** to take action!", "actions": actions}
+
+    if any(k in low for k in ["public", "website", "guest"]):
+        actions.append({"type": "open_url", "url": "https://marrakech-collective-catalogue.vercel.app", "label": "Open Public Catalogue Website ↗"})
+        return {"reply": "Your public client catalogue is live at **https://marrakech-collective-catalogue.vercel.app** (EN/FR, 150 pieces, interactive No-MOQ Quote Bag linked to your WhatsApp & Gmail).", "actions": actions}
+
+    actions.extend([
+        {"type": "navigate", "tab": "prospects", "country": "France", "label": "1. Review France Leads"},
+        {"type": "launch_pitch_swarm", "country": "France", "label": "2. Launch Pitch Swarm"},
+        {"type": "run_scan", "city": "Lyon", "nicheId": "concept", "label": "3. Scan Lyon Boutiques"},
+    ])
+    return {
+        "reply": (
+            f"**Atlas Copilot Daily Action Plan ({total_prospects} EU Prospects · {cat_count} Craft Cards):**\n\n"
+            f"1. **Quick Wins ({untouched} fresh leads):** Run **⚡ Swarm Find Emails** in EU Prospects, then fire off 10 pitches with **⚡ Pitch Swarm**.\n"
+            f"2. **Expand Pipeline:** Scan a fresh European city today (*Lyon*, *Amsterdam*, *Copenhagen*) in **Live Places Scanner**.\n"
+            f"3. **Close Fast:** Paste buyer replies in **AI Team → Hermes IA** or generate a EUR **Facture Proforma** in **Billing / Factures**.\n\n"
+            f"Tell me what to run anytime (e.g. *\"Scan Berlin ceramics\"*, *\"Show lighting pieces\"*, *\"Launch pitch swarm France\"*)."
+        ),
+        "actions": actions,
     }
 
 

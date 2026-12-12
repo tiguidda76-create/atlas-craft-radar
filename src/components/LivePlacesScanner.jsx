@@ -60,6 +60,7 @@ export default function LivePlacesScanner({
   onSaveProspect,
   onOpenOutreach,
   savedPlaceIds,
+  externalScanTrigger,
 }) {
   const [selectedPreset, setSelectedPreset] = useState(EU_CITY_PRESETS[0]);
   const [selectedNiche, setSelectedNiche] = useState(CRAFT_NICHES[0]);
@@ -121,6 +122,31 @@ export default function LivePlacesScanner({
       setEnrichingId(null);
     }
   };
+
+  const lastTriggerRef = useRef(null);
+
+  // Allow Atlas Copilot AI Manager to orchestrate a live scan directly
+  useEffect(() => {
+    if (!externalScanTrigger || externalScanTrigger.id === lastTriggerRef.current) return;
+    lastTriggerRef.current = externalScanTrigger.id;
+    const preset =
+      externalScanTrigger.city === 'All EU Cities'
+        ? ALL_CITIES_OPTION
+        : EU_CITY_PRESETS.find((c) => c.city.toLowerCase() === String(externalScanTrigger.city || '').toLowerCase()) ||
+          EU_CITY_PRESETS[0];
+    const niche =
+      externalScanTrigger.nicheId === 'all'
+        ? ALL_NICHES_OPTION
+        : CRAFT_NICHES.find((n) => n.id === externalScanTrigger.nicheId) || CRAFT_NICHES[0];
+
+    setSelectedPreset(preset);
+    setSelectedNiche(niche);
+    const builtQ = buildPresetQuery(preset, niche);
+    setQuery(builtQ);
+    if (preset.code !== 'EU' && niche.id !== 'all') {
+      runSearch(null, { ...preset, query: builtQ });
+    }
+  }, [externalScanTrigger]);
 
   // Preserve current working-session results across tab switches & accidental refreshes (no permanent archiving)
   useEffect(() => {
