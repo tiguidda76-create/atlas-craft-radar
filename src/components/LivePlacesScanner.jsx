@@ -1,8 +1,8 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   Radar, Search, MapPin, Star, Globe, Phone, PlusCircle, Check,
   AlertTriangle, KeyRound, ExternalLink, RefreshCw, Sparkles, Square,
-  Mail, MessageSquare, Send
+  Mail, MessageSquare, Send, X, Trash2
 } from 'lucide-react';
 
 const CRAFT_NICHES = [
@@ -51,6 +51,8 @@ const buildPresetQuery = (preset, niche) => {
   return `${base} ${preset.city}`;
 };
 
+const SESSION_STORAGE_KEY = 'atlas_live_scan_session_v1';
+
 export default function LivePlacesScanner({
   apiBase,
   googlePlacesConfigured,
@@ -64,12 +66,55 @@ export default function LivePlacesScanner({
   const [query, setQuery] = useState(buildPresetQuery(EU_CITY_PRESETS[0], CRAFT_NICHES[0]));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
-  const [results, setResults] = useState([]);
-  const [nextPageToken, setNextPageToken] = useState(null);
+  const [results, setResults] = useState(() => {
+    try {
+      const raw = sessionStorage.getItem(SESSION_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed.results)) return parsed.results;
+      }
+    } catch {}
+    return [];
+  });
+  const [nextPageToken, setNextPageToken] = useState(() => {
+    try {
+      const raw = sessionStorage.getItem(SESSION_STORAGE_KEY);
+      if (raw) return JSON.parse(raw).nextPageToken || null;
+    } catch {}
+    return null;
+  });
+  const [hideSaved, setHideSaved] = useState(true);
   const [savingId, setSavingId] = useState(null);
   const [lastQueryKey, setLastQueryKey] = useState('');
   const [scanProgress, setScanProgress] = useState(null);
   const stopRequestedRef = useRef(false);
+
+  // Preserve current working-session results across tab switches & accidental refreshes (no permanent archiving)
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(
+        SESSION_STORAGE_KEY,
+        JSON.stringify({ results, nextPageToken })
+      );
+    } catch {}
+  }, [results, nextPageToken]);
+
+  const dismissCard = (placeId) => {
+    setResults((prev) => prev.filter((p) => p.place_id !== placeId));
+  };
+
+  const clearResults = () => {
+    setResults([]);
+    setNextPageToken(null);
+    setError(null);
+    try {
+      sessionStorage.removeItem(SESSION_STORAGE_KEY);
+    } catch {}
+  };
+
+  const visibleResults = hideSaved
+    ? results.filter((p) => !savedPlaceIds.has(p.place_id))
+    : results;
 
   const isBatchMode = selectedPreset.code === 'EU' || selectedNiche.id === 'all';
 
@@ -518,40 +563,68 @@ export default function LivePlacesScanner({
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
             <div>
               <h3 style={{ fontSize: '1.05rem', fontWeight: 700 }}>
-                Live Discovery Results ({results.length} unique shops found{selectedPreset.code === 'EU' ? ' across Europe' : ` in ${selectedPreset.city}`})
+                Live Discovery Queue ({visibleResults.length} pending · {results.length} scanned this session)
               </h3>
               <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                Results are fetched live on demand. Click <strong>Save to CRM</strong> to track a prospect and generate a custom craft pitch.
+                Cards stay pinned across all dashboard tabs so you never waste API quota. Click <strong>Save to CRM</strong> or dismiss when reviewed.
               </p>
             </div>
-            {nextPageToken && (
-              <button className="btn-secondary" disabled={loading} onClick={() => runSearch(nextPageToken)}>
-                {loading ? <RefreshCw size={14} className="spin" /> : <Sparkles size={14} />}
-                Load More Results
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.78rem', color: 'var(--text-secondary)', cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={hideSaved}
+                  onChange={(e) => setHideSaved(e.target.checked)}
+                />
+                Hide cards already saved to CRM
+              </label>
+              {nextPageToken && (
+                <button className="btn-secondary" disabled={loading} onClick={() => runSearch(nextPageToken)}>
+                  {loading ? <RefreshCw size={14} className="spin" /> : <Sparkles size={14} />}
+                  Load More Results
+                </button>
+              )}
+              <button className="btn-ghost" style={{ color: '#fca5a5', border: '1px solid rgba(239,68,68,0.28)' }} onClick={clearResults}>
+                <Trash2 size={13} /> Clear Queue
               </button>
-            )}
+            </div>
           </div>
 
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(310px, 1fr))',
-              gap: 14,
-            }}
-          >
-            {results.map((place) => {
-              const isSaved = savedPlaceIds.has(place.place_id);
-              return (
-                <div
-                  key={place.place_id}
-                  className="glass-panel"
-                  style={{ padding: 16, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 12 }}
-                >
-                  <div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-                      <h4 style={{ fontSize: '0.96rem', fontWeight: 700 }}>{place.name}</h4>
-                      <span className="badge badge-gold">Fit {place.fit_score}</span>
-                    </div>
+          {visibleResults.length === 0 ? (
+            <div style={{ padding: 26, textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.86rem' }}>
+              All {results.length} scanned cards have been saved to your CRM! Uncheck <em>Hide cards already saved to CRM</em> to review them, or run a new city scan.
+            </div>
+          ) : (
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(310px, 1fr))',
+                gap: 14,
+              }}
+            >
+              {visibleResults.map((place) => {
+                const isSaved = savedPlaceIds.has(place.place_id);
+                return (
+                  <div
+                    key={place.place_id}
+                    className="glass-panel"
+                    style={{ padding: 16, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 12 }}
+                  >
+                    <div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                        <h4 style={{ fontSize: '0.96rem', fontWeight: 700 }}>{place.name}</h4>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
+                          <span className="badge badge-gold">Fit {place.fit_score}</span>
+                          <button
+                            className="btn-ghost"
+                            style={{ padding: 3, color: 'var(--text-muted)' }}
+                            onClick={() => dismissCard(place.place_id)}
+                            title="Dismiss card from queue"
+                          >
+                            <X size={14} />
+                          </button>
+                        </div>
+                      </div>
                     <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: 4, display: 'flex', alignItems: 'center', gap: 5 }}>
                       <MapPin size={13} /> {place.address || selectedPreset.city}
                     </div>
@@ -668,8 +741,9 @@ export default function LivePlacesScanner({
                   </div>
                 </div>
               );
-            })}
-          </div>
+              })}
+            </div>
+          )}
         </div>
       )}
     </div>

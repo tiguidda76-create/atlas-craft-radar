@@ -509,7 +509,8 @@ export default function App() {
             />
           )}
 
-          {activeTab === 'scanner' && (
+          {/* Keep LivePlacesScanner mounted across tab switches so active results & batch scans never disappear */}
+          <div style={{ display: activeTab === 'scanner' ? 'block' : 'none' }}>
             <LivePlacesScanner
               apiBase={API_BASE}
               googlePlacesConfigured={googlePlacesConfigured}
@@ -518,7 +519,7 @@ export default function App() {
               onOpenOutreach={(lead) => setOutreachProspect(lead)}
               savedPlaceIds={savedPlaceIds}
             />
-          )}
+          </div>
 
           {activeTab === 'aiteam' && (
             <AiTeamHub
