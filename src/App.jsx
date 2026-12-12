@@ -62,6 +62,8 @@ export default function App() {
   const [selectedCatalogueCategory, setSelectedCatalogueCategory] = useState('All');
   const [selectedCatalogueIds, setSelectedCatalogueIds] = useState(() => new Set());
   const [outreachProspect, setOutreachProspect] = useState(null);
+  const [swarmQueue, setSwarmQueue] = useState([]);
+  const [swarmIndex, setSwarmIndex] = useState(0);
   const [showSettings, setShowSettings] = useState(false);
 
   const loadBackendData = async () => {
@@ -137,6 +139,17 @@ export default function App() {
       stage: leadPayload.stage || 'New',
     };
     setProspects((prev) => [localLead, ...prev]);
+  };
+
+  const handleUpdateProspect = async (leadId, patch) => {
+    setProspects((prev) => prev.map((p) => (p.id === leadId ? { ...p, ...patch } : p)));
+    if (backendOnline) {
+      await fetch(`${API_BASE}/api/prospects/${leadId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      });
+    }
   };
 
   const handleUpdateStage = async (leadId, stage) => {
@@ -497,9 +510,20 @@ export default function App() {
               countryFilter={countryFilter}
               onCountryFilterChange={setCountryFilter}
               onAddProspect={handleAddProspect}
+              onUpdateProspect={handleUpdateProspect}
               onUpdateStage={handleUpdateStage}
               onDeleteProspect={handleDeleteProspect}
-              onOpenOutreach={(lead) => setOutreachProspect(lead)}
+              onOpenOutreach={(lead) => {
+                setSwarmQueue([]);
+                setSwarmIndex(0);
+                setOutreachProspect(lead);
+              }}
+              onLaunchPitchSwarm={(queue) => {
+                if (!queue || queue.length === 0) return;
+                setSwarmQueue(queue);
+                setSwarmIndex(0);
+                setOutreachProspect(queue[0]);
+              }}
               onOpenMatchedCatalogue={(cat) => {
                 setSelectedCatalogueCategory(cat);
                 setActiveTab('catalogue');
@@ -596,11 +620,27 @@ export default function App() {
       {outreachProspect && (
         <OutreachModal
           prospect={outreachProspect}
+          swarmQueue={swarmQueue}
+          swarmIndex={swarmIndex}
+          onSwarmNext={() => {
+            const nextIdx = swarmIndex + 1;
+            if (nextIdx < swarmQueue.length) {
+              setSwarmIndex(nextIdx);
+              setOutreachProspect(swarmQueue[nextIdx]);
+            } else {
+              setSwarmQueue([]);
+              setOutreachProspect(null);
+            }
+          }}
           selectedCatalogueItems={selectedCatalogueItems}
           apiBase={API_BASE}
           artisanProfile={artisanProfile}
-          onClose={() => setOutreachProspect(null)}
+          onClose={() => {
+            setSwarmQueue([]);
+            setOutreachProspect(null);
+          }}
           onMarkStage={handleUpdateStage}
+          onUpdateProspect={handleUpdateProspect}
         />
       )}
 

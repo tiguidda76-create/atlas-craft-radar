@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useRef } from 'react';
 import {
   Search, Plus, Download, Upload, Send, ExternalLink, Package,
-  Columns, List, Trash2, X, Globe, Sparkles
+  Columns, List, Trash2, X, Globe, Sparkles, Zap, RefreshCw, Mail, Instagram, Square
 } from 'lucide-react';
 
 const STAGES = ['New', 'Contacted', 'Catalogue Sent', 'Sample Requested', 'Negotiating', 'Client'];
@@ -32,9 +32,11 @@ export default function ProspectsCRM({
   countryFilter,
   onCountryFilterChange,
   onAddProspect,
+  onUpdateProspect,
   onUpdateStage,
   onDeleteProspect,
   onOpenOutreach,
+  onLaunchPitchSwarm,
   onOpenMatchedCatalogue,
   apiBase,
   onRefresh,
@@ -46,6 +48,9 @@ export default function ProspectsCRM({
   const [viewMode, setViewMode] = useState('table'); // table | kanban
   const [showAddModal, setShowAddModal] = useState(false);
   const [importMsg, setImportMsg] = useState('');
+  const [swarmProgress, setSwarmProgress] = useState(null);
+  const [huntingRowId, setHuntingRowId] = useState(null);
+  const stopSwarmRef = useRef(false);
   const fileRef = useRef(null);
 
   const [newLead, setNewLead] = useState({
@@ -119,6 +124,53 @@ export default function ProspectsCRM({
     });
   };
 
+  const enrichSingleLead = async (lead) => {
+    if (!lead.website) return null;
+    setHuntingRowId(lead.id);
+    try {
+      const resp = await fetch(`${apiBase}/api/enrich/website`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ website: lead.website }),
+      });
+      if (!resp.ok) return null;
+      const data = await resp.json();
+      const patch = {};
+      if (data.email) patch.email = data.email;
+      if (data.instagram) patch.instagram = data.instagram;
+      if (data.whatsapp && !lead.phone) patch.phone = data.whatsapp;
+      if (Object.keys(patch).length > 0 && onUpdateProspect) {
+        await onUpdateProspect(lead.id, patch);
+      }
+      return data;
+    } catch {
+      return null;
+    } finally {
+      setHuntingRowId(null);
+    }
+  };
+
+  const runEmailSwarm = async () => {
+    const targets = filtered.filter(
+      (p) => !p.email && p.website && !p.website.includes('google.com/maps') && !p.website.includes('instagram.com')
+    );
+    if (targets.length === 0) {
+      setImportMsg('All filtered prospects with websites already have emails!');
+      return;
+    }
+    stopSwarmRef.current = false;
+    let foundCount = 0;
+    for (let i = 0; i < targets.length; i++) {
+      if (stopSwarmRef.current) break;
+      const t = targets[i];
+      setSwarmProgress({ current: i + 1, total: targets.length, name: t.name, found: foundCount });
+      const res = await enrichSingleLead(t);
+      if (res?.email || res?.instagram) foundCount++;
+    }
+    setSwarmProgress(null);
+    setImportMsg(`Email & IG Swarm finished: enriched ${foundCount} / ${targets.length} European prospects!`);
+  };
+
   const handleImportCsv = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -163,6 +215,38 @@ export default function ProspectsCRM({
           </div>
 
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {!swarmProgress ? (
+              <button
+                className="btn-secondary"
+                style={{ borderColor: 'rgba(56,189,248,0.45)', color: '#7dd3fc' }}
+                onClick={runEmailSwarm}
+                title="Automatically crawl websites of filtered prospects to find Emails & Instagram handles"
+              >
+                <Zap size={15} /> Swarm Find Emails
+              </button>
+            ) : (
+              <button
+                className="btn-secondary"
+                style={{ borderColor: 'rgba(239,68,68,0.5)', color: '#fca5a5' }}
+                onClick={() => {
+                  stopSwarmRef.current = true;
+                }}
+              >
+                <Square size={14} /> Stop Swarm ({swarmProgress.current}/{swarmProgress.total})
+              </button>
+            )}
+            <button
+              className="btn-primary"
+              style={{ background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)', color: '#052e16' }}
+              disabled={filtered.length === 0}
+              onClick={() => {
+                const queue = filtered.filter((p) => p.stage === 'New');
+                onLaunchPitchSwarm(queue.length > 0 ? queue : filtered);
+              }}
+              title="Rapid-fire through filtered leads with Auto-Find Email + 1-click Gmail/WA/IG"
+            >
+              <Zap size={15} /> Pitch Swarm ({filtered.filter((p) => p.stage === 'New').length || filtered.length})
+            </button>
             <button
               className="btn-secondary"
               onClick={() => setViewMode(viewMode === 'table' ? 'kanban' : 'table')}
@@ -186,6 +270,18 @@ export default function ProspectsCRM({
             </button>
           </div>
         </div>
+
+        {swarmProgress && (
+          <div style={{ marginBottom: 12 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', color: '#7dd3fc', marginBottom: 4 }}>
+              <span>Swarm Hunting Contact: <strong>{swarmProgress.name}</strong></span>
+              <span>{swarmProgress.current} / {swarmProgress.total} ({swarmProgress.found} enriched)</span>
+            </div>
+            <div style={{ height: 6, borderRadius: 99, background: 'rgba(148,163,184,0.16)', overflow: 'hidden' }}>
+              <div style={{ width: `${Math.round((swarmProgress.current / swarmProgress.total) * 100)}%`, height: '100%', background: 'linear-gradient(90deg, #38bdf8, #10b981)' }} />
+            </div>
+          </div>
+        )}
 
         {importMsg && (
           <div style={{ marginBottom: 12, fontSize: '0.82rem', color: '#6ee7b7' }}>{importMsg}</div>
@@ -251,6 +347,18 @@ export default function ProspectsCRM({
                     <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: 2 }}>
                       {lead.country}{lead.city ? ` · ${lead.city}` : ''}
                     </div>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
+                      {lead.email && (
+                        <span className="badge badge-sky" style={{ fontSize: '0.67rem' }}>
+                          <Mail size={10} /> {lead.email}
+                        </span>
+                      )}
+                      {lead.instagram && (
+                        <a href={lead.instagram} target="_blank" rel="noreferrer" className="badge badge-purple" style={{ fontSize: '0.67rem', textDecoration: 'none' }}>
+                          <Instagram size={10} /> IG
+                        </a>
+                      )}
+                    </div>
                     {lead.focus_notes && (
                       <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', marginTop: 3, maxWidth: 330 }}>
                         {lead.focus_notes}
@@ -300,6 +408,17 @@ export default function ProspectsCRM({
 
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                     <div style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+                      {lead.website && !lead.email && (
+                        <button
+                          className="btn-ghost"
+                          style={{ padding: '6px 8px', color: '#7dd3fc' }}
+                          disabled={huntingRowId === lead.id}
+                          onClick={() => enrichSingleLead(lead)}
+                          title="Auto-Find Email & Instagram from website"
+                        >
+                          {huntingRowId === lead.id ? <RefreshCw size={13} className="spin" /> : <Search size={13} />}
+                        </button>
+                      )}
                       {lead.website && (
                         <a
                           href={lead.website}

@@ -1,92 +1,190 @@
 import React, { useState, useEffect } from 'react';
-import { X, Copy, Check, Mail, MessageSquare, Sparkles, Languages, Send } from 'lucide-react';
+import {
+  X, Copy, Check, Mail, MessageSquare, Sparkles, Languages, Send,
+  Search, RefreshCw, Instagram, ExternalLink, ChevronRight, Zap
+} from 'lucide-react';
 
 const LANGUAGES = [
-  { code: 'en', label: 'English (UK / Nordics / EU)' },
   { code: 'fr', label: 'Français (FR / BE / CH)' },
+  { code: 'en', label: 'English (UK / Nordics / EU)' },
   { code: 'es', label: 'Español (ES)' },
   { code: 'de', label: 'Deutsch (DE / CH / AT)' },
   { code: 'it', label: 'Italiano (IT)' },
   { code: 'nl', label: 'Nederlands (NL / BE)' },
 ];
 
-function buildOfflinePitch(prospect, lang, selectedItems, artisanProfile) {
+const PITCH_ANGLES = [
+  { id: 'no_moq', label: '🎁 No-MOQ Trial (Boutiques)' },
+  { id: 'wholesale', label: '📦 Bulk Wholesale Margin' },
+  { id: 'bespoke', label: '✨ Custom / Private Label' },
+  { id: 'followup', label: '🔥 Short 3-Line Follow-Up' },
+];
+
+const CATALOGUE_URL = 'https://marrakech-collective-catalogue.vercel.app';
+
+function buildAnglePitch(prospect, lang, angle, selectedItems, artisanProfile, siteHook) {
   const brand = artisanProfile?.brand || 'The Marrakech Collective';
   const legal = artisanProfile?.legal_name || 'AUTO-ENTREPRENEUR : HASSAN TIGUIDDA';
   const ice = artisanProfile?.ice || '1161674000043';
   const wa = artisanProfile?.whatsapp || '+212 632 155 430';
   const em = artisanProfile?.email || 'tiguidda76@gmail.com';
-  const sig = `Hassan Tiguidda — ${brand} (Marrakech, Morocco)\nOnline Catalogue (151 pieces): https://marrakech-collective-catalogue.vercel.app\n${legal} | ICE: ${ice}\nWhatsApp / Tel: ${wa} | Email: ${em}`;
   const cats = (prospect.categories || []).slice(0, 3).join(', ') || 'Moroccan handmade crafts';
+  const hook = siteHook ? ` ("${siteHook.slice(0, 95)}")` : '';
   const skuNote =
     selectedItems.length > 0
-      ? `\nSelected Catalogue Pieces: ${selectedItems
-          .slice(0, 6)
-          .map((i) => `${i.card_number} (${i.title_en})`)
-          .join(', ')}`
+      ? `\nSelected Pieces: ${selectedItems.slice(0, 5).map((i) => `${i.card_number} (${i.title_en})`).join(', ')}`
       : '';
 
+  const sig = `Hassan Tiguidda — ${brand} (Marrakech, Morocco)\nOnline Catalogue (150 pieces): ${CATALOGUE_URL}\n${legal} | ICE: ${ice}\nWhatsApp / Tel: ${wa} | Email: ${em}`;
+
   if (lang === 'fr') {
+    if (angle === 'followup') {
+      return {
+        subject: `Re: Artisan à Marrakech – ${brand}`,
+        body: `Bonjour l'équipe de ${prospect.name},\n\nJe me permets une courte relance au sujet de notre collection artisanale de Marrakech (sans aucun minimum de commande et expédition directe vers ${prospect.country}).\n\nVous pouvez feuilleter nos 150 pièces en 30 secondes ici : ${CATALOGUE_URL}\n\nSouhaitez-vous que je vous envoie une sélection de 5 best-sellers avec tarifs EUR ?\n\nBien cordialement,\n${sig}`,
+      };
+    }
+    if (angle === 'wholesale') {
+      return {
+        subject: `Tarifs Grossiste Marrakech – ${brand}`,
+        body: `Bonjour l'équipe de ${prospect.name},\n\nNous suivons votre activité autour de ${cats}${hook} et souhaitons vous proposer un approvisionnement direct depuis notre atelier à Marrakech sans intermédiaires.\n\n• Prix direct atelier en EUR (€) permettant une marge boutique x2.5 à x3\n• Remises dégressives grossistes dès 20+ pièces (ou petits lots test sans minimum)\n• Expédition groupage / DHL porte-à-porte vers ${prospect.country}${skuNote}\n\nCatalogue en ligne (150 pièces) : ${CATALOGUE_URL}\n\nSeriez-vous ouverts à recevoir notre grille grossiste ?\n\nBien cordialement,\n${sig}`,
+      };
+    }
+    if (angle === 'bespoke') {
+      return {
+        subject: `Créations Sur-Mesure Marrakech – ${brand}`,
+        body: `Bonjour l'équipe de ${prospect.name},\n\nVotre univers autour de ${cats}${hook} correspond parfaitement au savoir-faire de notre atelier à Marrakech.\n\nNous réalisons des pièces uniques et séries exclusives sur-mesure (luminaires en doum, plateaux bois & zellige, miroirs raphia, vannerie, mobilier beldi) à vos dimensions et coloris — sans minimum de commande (No MOQ).${skuNote}\n\nDécouvrez 150 exemples de nos pièces ici : ${CATALOGUE_URL}\n\nPouvons-nous échanger sur votre prochaine collection ?\n\nBien cordialement,\n${sig}`,
+      };
+    }
     return {
       subject: `Artisan à Marrakech – ${brand}`,
-      body: `Bonjour l'équipe de ${prospect.name},\n\nNous admirons beaucoup votre sélection autour de : ${cats}.\n\nBasés directement à Marrakech (${brand}), nous réalisons de l'artisanat marocain authentique fait main (plateaux bois & zellige, luminaires en fibre naturelle, vannerie & cabas, mobilier beldi, miroirs, céramique et textiles).\n\n• Aucun minimum de commande (No MOQ) : petites quantités test ou volumes grossistes\n• Tarifs directs atelier en EUR (€) et fabrication sur-mesure\n• Livraison porte-à-porte vers ${prospect.country}${skuNote}\n\nSouhaitez-vous recevoir notre catalogue PDF organisé par catégorie ?\n\nBien cordialement,\n${sig}`,
+      body: `Bonjour l'équipe de ${prospect.name},\n\nNous admirons beaucoup votre sélection autour de : ${cats}${hook}.\n\nBasés directement à Marrakech (${brand}), nous façonnons de l'artisanat marocain authentique fait main (luminaires en fibre naturelle, plateaux bois & zellige, vannerie & cabas, mobilier beldi, miroirs, céramique).\n\n• Aucun minimum de commande (No MOQ) : testez librement quelques pièces ou commandez en gros\n• Tarifs directs atelier en EUR (€) & livraison porte-à-porte vers ${prospect.country}${skuNote}\n\nCatalogue en ligne (150 pièces) : ${CATALOGUE_URL}\n\nSouhaitez-vous recevoir un devis échantillons ?\n\nBien cordialement,\n${sig}`,
+    };
+  }
+
+  // English (and default for EN/DE/ES/IT/NL quick angles)
+  if (angle === 'followup') {
+    return {
+      subject: `Re: Direct from Marrakech – ${brand}`,
+      body: `Hello ${prospect.name} Team,\n\nQuick bump on my note below—we craft Moroccan homeware directly in Marrakech with No Minimum Order Quantity (No MOQ) and fast EUR shipping to ${prospect.country}.\n\nBrowse all 150 pieces in 30 seconds here: ${CATALOGUE_URL}\n\nHappy to send a tailored 5-piece sample quote if helpful!\n\nWarm regards,\n${sig}`,
+    };
+  }
+  if (angle === 'wholesale') {
+    return {
+      subject: `Wholesale Direct from Marrakech – ${brand}`,
+      body: `Hello ${prospect.name} Team,\n\nWe love your work in ${cats}${hook} and would love to become a direct Marrakech workshop partner for ${prospect.name}.\n\n• Direct workshop EUR pricing (strong 2.5x–3x European retail margins)\n• Volume discounts for wholesale bulk OR zero minimum (No MOQ) for trial batches\n• Reliable door-to-door shipping to ${prospect.country}${skuNote}\n\nExplore our 150-piece catalogue here: ${CATALOGUE_URL}\n\nWould you like our tiered wholesale sheet?\n\nWarm regards,\n${sig}`,
+    };
+  }
+  if (angle === 'bespoke') {
+    return {
+      subject: `Custom Marrakech Craftsmanship – ${brand}`,
+      body: `Hello ${prospect.name} Team,\n\nYour aesthetic around ${cats}${hook} aligns beautifully with our Marrakech artisan studio.\n\nWe produce custom-colored and bespoke-sized Moroccan pieces (doum lighting, zellige & wood trays, raffia mirrors, palm baskets, beldi furniture) with No Minimum Order Quantity (No MOQ) so you can launch exclusive capsule pieces easily.${skuNote}\n\nView 150 ready-to-order pieces here: ${CATALOGUE_URL}\n\nWould you be open to a quick WhatsApp or email chat?\n\nWarm regards,\n${sig}`,
     };
   }
   return {
     subject: `Direct from Marrakech – ${brand}`,
-    body: `Hello ${prospect.name} Team,\n\nWe love the curated selection at ${prospect.name}, especially your focus on ${cats}.\n\nWe are artisans based directly in Marrakech (${brand}), producing authentic handmade Moroccan crafts (wooden & zellige trays, natural fiber & brass lighting, handwoven straw bags, beldi furniture, mirrors, ceramics, and rugs).\n\n• No Minimum Order Quantity (No MOQ) — test small batches, order custom pieces, or scale to bulk wholesale\n• Direct Marrakech workshop pricing in EUR (€)\n• Door-to-door shipping to ${prospect.country}${skuNote}\n\nWould you like us to send our categorized PDF lookbook and EUR price sheet?\n\nWarm regards,\n${sig}`,
+    body: `Hello ${prospect.name} Team,\n\nWe admire the curated collection at ${prospect.name}, especially your focus on ${cats}${hook}.\n\nWe are independent artisans based directly in Marrakech (${brand}), crafting authentic Moroccan homeware (natural fiber lighting, wooden & zellige trays, woven baskets, beldi furniture, mirrors & ceramics).\n\n• No Minimum Order Quantity (No MOQ) — test small trial batches or scale to bulk wholesale\n• Direct Marrakech workshop pricing in EUR (€) with door-to-door shipping to ${prospect.country}${skuNote}\n\nBrowse our 150-piece online catalogue: ${CATALOGUE_URL}\n\nWould you like a quick sample quote?\n\nWarm regards,\n${sig}`,
   };
 }
 
 export default function OutreachModal({
   prospect,
+  swarmQueue,
+  swarmIndex,
+  onSwarmNext,
   selectedCatalogueItems,
   apiBase,
   artisanProfile,
   onClose,
   onMarkStage,
+  onUpdateProspect,
 }) {
   const [lang, setLang] = useState(prospect.language || 'en');
+  const [angle, setAngle] = useState(
+    (prospect.client_type || '').includes('Wholesaler') ? 'wholesale' : 'no_moq'
+  );
   const [recipientEmail, setRecipientEmail] = useState(prospect.email || '');
+  const [foundEmails, setFoundEmails] = useState([]);
+  const [instagramUrl, setInstagramUrl] = useState(prospect.instagram || '');
+  const [contactUrl, setContactUrl] = useState(prospect.website || '');
+  const [siteHook, setSiteHook] = useState('');
+  const [hunting, setHunting] = useState(false);
+  const [huntMsg, setHuntMsg] = useState('');
+
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
   const [copied, setCopied] = useState(false);
-  const [loading, setLoading] = useState(false);
 
-  const loadPitch = async (targetLang) => {
-    setLoading(true);
+  // Sync state when prospect changes (e.g., advancing in Swarm Queue)
+  useEffect(() => {
+    setLang(prospect.language || 'en');
+    setAngle((prospect.client_type || '').includes('Wholesaler') ? 'wholesale' : 'no_moq');
+    setRecipientEmail(prospect.email || '');
+    setFoundEmails(prospect.email ? [prospect.email] : []);
+    setInstagramUrl(prospect.instagram || '');
+    setContactUrl(prospect.website || '');
+    setSiteHook('');
+    setHuntMsg('');
+
+    // Auto-hunt email & Instagram if missing and website exists!
+    if (!prospect.email && prospect.website && !prospect.website.includes('google.com/maps') && !prospect.website.includes('instagram.com')) {
+      runContactHunt(prospect.website, true);
+    }
+  }, [prospect.id]);
+
+  // Regenerate pitch whenever lang / angle / siteHook changes
+  useEffect(() => {
+    const p = buildAnglePitch(prospect, lang, angle, selectedCatalogueItems, artisanProfile, siteHook);
+    setSubject(p.subject);
+    setBody(p.body);
+  }, [prospect.id, lang, angle, siteHook]);
+
+  const runContactHunt = async (urlOverride = null, silent = false) => {
+    const targetUrl = (urlOverride || prospect.website || '').trim();
+    if (!targetUrl) {
+      if (!silent) setHuntMsg('No website URL available for this prospect.');
+      return;
+    }
+    setHunting(true);
+    if (!silent) setHuntMsg('Scanning homepage & contact page for emails & Instagram...');
     try {
-      const resp = await fetch(`${apiBase}/api/outreach/generate`, {
+      const resp = await fetch(`${apiBase}/api/enrich/website`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          prospect_name: prospect.name,
-          country: prospect.country,
-          language: targetLang,
-          categories: prospect.categories || [],
-          selected_skus: selectedCatalogueItems.map((i) => i.skus?.[0] || i.card_number),
-          custom_focus: prospect.focus_notes || '',
-        }),
+        body: JSON.stringify({ website: targetUrl }),
       });
-      if (resp.ok) {
-        const data = await resp.json();
-        setSubject(data.subject);
-        setBody(data.body);
-        setLoading(false);
-        return;
-      }
-    } catch {
-      // Fall back to local generator if backend is offline
-    }
-    const fallback = buildOfflinePitch(prospect, targetLang, selectedCatalogueItems, artisanProfile);
-    setSubject(fallback.subject);
-    setBody(fallback.body);
-    setLoading(false);
-  };
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.detail || 'Scan failed');
 
-  useEffect(() => {
-    loadPitch(lang);
-  }, [lang, prospect.id]);
+      if (data.all_emails?.length > 0) {
+        setFoundEmails(data.all_emails);
+        setRecipientEmail(data.email);
+      }
+      if (data.instagram) setInstagramUrl(data.instagram);
+      if (data.contact_url) setContactUrl(data.contact_url);
+      if (data.site_description) setSiteHook(data.site_description);
+
+      // Persist discovered Email & IG back into CRM automatically
+      if (onUpdateProspect && (data.email || data.instagram)) {
+        onUpdateProspect(prospect.id, {
+          ...(data.email ? { email: data.email } : {}),
+          ...(data.instagram ? { instagram: data.instagram } : {}),
+        });
+      }
+
+      if (data.email) {
+        setHuntMsg(`Found ${data.all_emails.length} email(s)${data.instagram ? ' + Instagram' : ''} & saved to CRM!`);
+      } else if (data.instagram) {
+        setHuntMsg('No public email on site — found Instagram & Contact Form link instead!');
+      } else {
+        setHuntMsg('No public email listed — use Contact Form, WhatsApp, or IG.');
+      }
+    } catch (err) {
+      if (!silent) setHuntMsg(`Could not scan site (${err.message}).`);
+    } finally {
+      setHunting(false);
+    }
+  };
 
   const handleCopy = () => {
     navigator.clipboard.writeText(`Subject: ${subject}\n\n${body}`);
@@ -95,56 +193,107 @@ export default function OutreachModal({
   };
 
   const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(recipientEmail.trim())}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-  const mailtoUrl = `mailto:${encodeURIComponent(recipientEmail.trim())}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
   const cleanPhone = (prospect.phone || '').replace(/[^0-9]/g, '');
   const waUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(body)}`;
+  const inSwarm = Array.isArray(swarmQueue) && swarmQueue.length > 1;
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div
         className="glass-card"
-        style={{ width: '100%', maxWidth: 680, maxHeight: '92vh', overflowY: 'auto', padding: 24 }}
+        style={{ width: '100%', maxWidth: 740, maxHeight: '94vh', overflowY: 'auto', padding: 24 }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 14 }}>
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-              <span className="badge badge-gold">NO-MOQ PITCH STUDIO</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4, flexWrap: 'wrap' }}>
+              {inSwarm ? (
+                <span className="badge badge-emerald">
+                  <Zap size={12} /> PITCH SWARM · {swarmIndex + 1} / {swarmQueue.length}
+                </span>
+              ) : (
+                <span className="badge badge-gold">10X POWER PITCH STUDIO</span>
+              )}
               <span className="badge badge-sky">{prospect.country}</span>
+              {selectedCatalogueItems.length > 0 && (
+                <span className="badge badge-purple">{selectedCatalogueItems.length} Catalogue Pieces Linked</span>
+              )}
             </div>
-            <h3 style={{ fontSize: '1.2rem', fontWeight: 800 }}>Outreach to {prospect.name}</h3>
+            <h3 style={{ fontSize: '1.22rem', fontWeight: 800 }}>Outreach to {prospect.name}</h3>
           </div>
-          <button className="btn-ghost" onClick={onClose}>
-            <X size={18} />
-          </button>
+          <button className="btn-ghost" onClick={onClose}><X size={18} /></button>
         </div>
 
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 14, flexWrap: 'wrap' }}>
-          <Languages size={16} color="#e6a15c" />
-          <select
-            className="input-dark"
-            value={lang}
-            onChange={(e) => setLang(e.target.value)}
-            style={{ flex: '1 1 220px' }}
-          >
-            {LANGUAGES.map((l) => (
-              <option key={l.code} value={l.code}>
-                {l.label}
-              </option>
-            ))}
+        {/* Pitch Angle Selector */}
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
+          {PITCH_ANGLES.map((a) => (
+            <button
+              key={a.id}
+              onClick={() => setAngle(a.id)}
+              style={{
+                padding: '6px 11px',
+                borderRadius: 999,
+                border: angle === a.id ? '1px solid var(--gold)' : '1px solid var(--border-subtle)',
+                background: angle === a.id ? 'rgba(230,161,92,0.2)' : 'rgba(255,255,255,0.03)',
+                color: angle === a.id ? 'var(--gold-light)' : 'var(--text-secondary)',
+                fontSize: '0.76rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              {a.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Language + Auto Contact Hunter */}
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 12, flexWrap: 'wrap' }}>
+          <Languages size={15} color="#e6a15c" />
+          <select className="input-dark" value={lang} onChange={(e) => setLang(e.target.value)} style={{ flex: '1 1 200px' }}>
+            {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
           </select>
-          {selectedCatalogueItems.length > 0 && (
-            <span className="badge badge-emerald">
-              <Sparkles size={12} /> {selectedCatalogueItems.length} Catalogue Pieces Linked
-            </span>
+          {prospect.website && (
+            <button
+              type="button"
+              className="btn-secondary"
+              disabled={hunting}
+              onClick={() => runContactHunt(null, false)}
+              style={{ borderColor: 'rgba(56,189,248,0.45)', color: '#7dd3fc' }}
+            >
+              {hunting ? <RefreshCw size={14} className="spin" /> : <Search size={14} />}
+              {hunting ? 'Hunting Contact...' : 'Auto-Find Email & IG'}
+            </button>
           )}
         </div>
 
+        {huntMsg && (
+          <div style={{ marginBottom: 10, fontSize: '0.79rem', color: recipientEmail ? '#6ee7b7' : '#fcd34d' }}>
+            {huntMsg}
+          </div>
+        )}
+
+        {foundEmails.length > 1 && (
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+            <span style={{ fontSize: '0.73rem', color: 'var(--text-muted)' }}>Emails found:</span>
+            {foundEmails.map((em) => (
+              <button
+                key={em}
+                type="button"
+                className={`badge ${recipientEmail === em ? 'badge-emerald' : 'badge-muted'}`}
+                style={{ cursor: 'pointer' }}
+                onClick={() => setRecipientEmail(em)}
+              >
+                {em}
+              </button>
+            ))}
+          </div>
+        )}
+
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.4fr', gap: 10 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.35fr', gap: 10 }}>
             <div>
-              <label style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>
-                Recipient Email (optional)
+              <label style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>
+                Recipient Email {recipientEmail ? '✓' : '(auto-hunting or enter manually)'}
               </label>
               <input
                 type="email"
@@ -156,8 +305,8 @@ export default function OutreachModal({
               />
             </div>
             <div>
-              <label style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>
-                Subject Line
+              <label style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>
+                Short Subject Line
               </label>
               <input
                 type="text"
@@ -169,44 +318,79 @@ export default function OutreachModal({
             </div>
           </div>
 
-          <label style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-muted)', marginTop: 4 }}>
-            Message Body {loading ? '(generating...)' : ''}
-          </label>
           <textarea
             className="input-dark"
-            rows={12}
+            rows={11}
             value={body}
             onChange={(e) => setBody(e.target.value)}
             style={{ resize: 'vertical', lineHeight: 1.55 }}
           />
         </div>
 
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 18, flexWrap: 'wrap', gap: 10 }}>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button className="btn-secondary" onClick={handleCopy}>
-              {copied ? <Check size={15} color="#10b981" /> : <Copy size={15} />}
-              {copied ? 'Copied!' : 'Copy Pitch'}
+        {/* Multi-Channel Launch Bar */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 16, flexWrap: 'wrap', gap: 8 }}>
+          <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>
+            <button className="btn-secondary" style={{ padding: '7px 12px' }} onClick={handleCopy}>
+              {copied ? <Check size={14} color="#10b981" /> : <Copy size={14} />}
+              {copied ? 'Copied!' : 'Copy'}
             </button>
-            <a href={gmailUrl} target="_blank" rel="noreferrer" className="btn-secondary" style={{ textDecoration: 'none' }}>
-              <Mail size={15} /> Open in Gmail
+            <a href={gmailUrl} target="_blank" rel="noreferrer" className="btn-secondary" style={{ padding: '7px 12px', textDecoration: 'none', borderColor: 'rgba(56,189,248,0.45)', color: '#7dd3fc' }}>
+              <Mail size={14} /> Gmail
             </a>
-            <a href={mailtoUrl} className="btn-ghost" style={{ textDecoration: 'none', border: '1px solid var(--border-subtle)' }} title="Open default desktop mail app">
-              Mail App
+            <a href={waUrl} target="_blank" rel="noreferrer" className="btn-secondary" style={{ padding: '7px 12px', textDecoration: 'none', borderColor: 'rgba(16,185,129,0.45)', color: '#6ee7b7' }}>
+              <MessageSquare size={14} /> WhatsApp
             </a>
-            <a href={waUrl} target="_blank" rel="noreferrer" className="btn-secondary" style={{ textDecoration: 'none' }}>
-              <MessageSquare size={15} /> WhatsApp
-            </a>
+            {instagramUrl && (
+              <a
+                href={instagramUrl}
+                target="_blank"
+                rel="noreferrer"
+                onClick={() => navigator.clipboard.writeText(body)}
+                className="btn-secondary"
+                style={{ padding: '7px 12px', textDecoration: 'none', borderColor: 'rgba(192,132,252,0.45)', color: '#d8b4fe' }}
+                title="Copies pitch & opens their Instagram profile to DM"
+              >
+                <Instagram size={14} /> IG DM
+              </a>
+            )}
+            {contactUrl && !recipientEmail && (
+              <a
+                href={contactUrl}
+                target="_blank"
+                rel="noreferrer"
+                onClick={() => navigator.clipboard.writeText(body)}
+                className="btn-ghost"
+                style={{ padding: '7px 10px', textDecoration: 'none', border: '1px solid var(--border-subtle)' }}
+                title="Copies pitch & opens website Contact Form"
+              >
+                <ExternalLink size={13} /> Contact Form
+              </a>
+            )}
           </div>
 
-          <button
-            className="btn-primary"
-            onClick={() => {
-              onMarkStage(prospect.id, selectedCatalogueItems.length > 0 ? 'Catalogue Sent' : 'Contacted');
-              onClose();
-            }}
-          >
-            <Send size={15} /> Mark as {selectedCatalogueItems.length > 0 ? 'Catalogue Sent' : 'Contacted'}
-          </button>
+          <div style={{ display: 'flex', gap: 8 }}>
+            {inSwarm && swarmIndex + 1 < swarmQueue.length ? (
+              <button
+                className="btn-primary"
+                onClick={() => {
+                  onMarkStage(prospect.id, selectedCatalogueItems.length > 0 ? 'Catalogue Sent' : 'Contacted');
+                  onSwarmNext();
+                }}
+              >
+                Mark Sent & Next ({swarmIndex + 2}/{swarmQueue.length}) <ChevronRight size={15} />
+              </button>
+            ) : (
+              <button
+                className="btn-primary"
+                onClick={() => {
+                  onMarkStage(prospect.id, selectedCatalogueItems.length > 0 ? 'Catalogue Sent' : 'Contacted');
+                  onClose();
+                }}
+              >
+                <Send size={14} /> Mark as {selectedCatalogueItems.length > 0 ? 'Catalogue Sent' : 'Contacted'}
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </div>

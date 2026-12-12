@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import {
   Radar, Search, MapPin, Star, Globe, Phone, PlusCircle, Check,
   AlertTriangle, KeyRound, ExternalLink, RefreshCw, Sparkles, Square,
-  Mail, MessageSquare, Send, X, Trash2
+  Mail, MessageSquare, Send, X, Trash2, Instagram
 } from 'lucide-react';
 
 const CRAFT_NICHES = [
@@ -85,9 +85,42 @@ export default function LivePlacesScanner({
   });
   const [hideSaved, setHideSaved] = useState(true);
   const [savingId, setSavingId] = useState(null);
+  const [enrichingId, setEnrichingId] = useState(null);
   const [lastQueryKey, setLastQueryKey] = useState('');
   const [scanProgress, setScanProgress] = useState(null);
   const stopRequestedRef = useRef(false);
+
+  const enrichPlaceCard = async (place) => {
+    if (!place.website) return;
+    setEnrichingId(place.place_id);
+    try {
+      const resp = await fetch(`${apiBase}/api/enrich/website`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ website: place.website }),
+      });
+      if (!resp.ok) return;
+      const data = await resp.json();
+      setResults((prev) =>
+        prev.map((p) =>
+          p.place_id === place.place_id
+            ? {
+                ...p,
+                _email: data.email || p._email || '',
+                _instagram: data.instagram || p._instagram || '',
+                _contactUrl: data.contact_url || p._contactUrl || '',
+                phone: p.phone || data.whatsapp || '',
+                _enriched: true,
+              }
+            : p
+        )
+      );
+    } catch {
+      // ignore
+    } finally {
+      setEnrichingId(null);
+    }
+  };
 
   // Preserve current working-session results across tab switches & accidental refreshes (no permanent archiving)
   useEffect(() => {
@@ -327,6 +360,8 @@ export default function LivePlacesScanner({
           ? 'Wholesaler / B2B'
           : 'Physical Boutique',
         website: place.website || '',
+        email: place._email || '',
+        instagram: place._instagram || '',
         phone: place.phone || '',
         place_id: place.place_id,
         google_maps_uri: place.google_maps_uri || '',
@@ -652,53 +687,81 @@ export default function LivePlacesScanner({
                       const pitch = buildQuickPitch(place);
                       const cleanPhone = (place.phone || '').replace(/[^0-9]/g, '');
                       const waHref = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(pitch.body)}`;
-                      const gmailHref = `https://mail.google.com/mail/?view=cm&fs=1&su=${encodeURIComponent(pitch.subject)}&body=${encodeURIComponent(pitch.body)}`;
+                      const gmailHref = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(place._email || '')}&su=${encodeURIComponent(pitch.subject)}&body=${encodeURIComponent(pitch.body)}`;
                       return (
-                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                          <a
-                            href={waHref}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="btn-secondary"
-                            style={{ padding: '5px 10px', fontSize: '0.75rem', textDecoration: 'none', borderColor: 'rgba(16,185,129,0.45)', color: '#6ee7b7', flex: 1 }}
-                            title={place.phone ? `WhatsApp ${place.phone}` : 'Open WhatsApp with pre-filled pitch'}
-                          >
-                            <MessageSquare size={13} /> WA Pitch
-                          </a>
-                          <a
-                            href={gmailHref}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="btn-secondary"
-                            style={{ padding: '5px 10px', fontSize: '0.75rem', textDecoration: 'none', borderColor: 'rgba(56,189,248,0.45)', color: '#7dd3fc', flex: 1 }}
-                            title="Open pre-filled Gmail compose"
-                          >
-                            <Mail size={13} /> Gmail Pitch
-                          </a>
-                          {onOpenOutreach && (
-                            <button
-                              className="btn-ghost"
-                              style={{ padding: '5px 9px', fontSize: '0.75rem', border: '1px solid var(--border-subtle)' }}
-                              onClick={() =>
-                                onOpenOutreach({
-                                  id: place.place_id,
-                                  name: place.name,
-                                  country: place._country || (selectedPreset.country === 'Europe' ? 'Europe' : selectedPreset.country),
-                                  city: place._city || '',
-                                  phone: place.phone || '',
-                                  email: '',
-                                  website: place.website || '',
-                                  language: place._lang || selectedPreset.lang || 'en',
-                                  categories: place.suggested_categories || ['Home Decor & Objects'],
-                                  focus_notes: place.primary_type || '',
-                                })
-                              }
-                              title="Customize language & attach catalogue items"
-                            >
-                              <Send size={12} /> Studio
-                            </button>
+                        <>
+                          {(place._email || place._instagram) && (
+                            <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                              {place._email && (
+                                <span className="badge badge-sky" style={{ fontSize: '0.68rem' }}>
+                                  <Mail size={10} /> {place._email}
+                                </span>
+                              )}
+                              {place._instagram && (
+                                <a href={place._instagram} target="_blank" rel="noreferrer" className="badge badge-purple" style={{ fontSize: '0.68rem', textDecoration: 'none' }}>
+                                  <Instagram size={10} /> IG DM
+                                </a>
+                              )}
+                            </div>
                           )}
-                        </div>
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                            <a
+                              href={waHref}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="btn-secondary"
+                              style={{ padding: '5px 9px', fontSize: '0.74rem', textDecoration: 'none', borderColor: 'rgba(16,185,129,0.45)', color: '#6ee7b7', flex: 1 }}
+                              title={place.phone ? `WhatsApp ${place.phone}` : 'Open WhatsApp with pre-filled pitch'}
+                            >
+                              <MessageSquare size={12} /> WA Pitch
+                            </a>
+                            <a
+                              href={gmailHref}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="btn-secondary"
+                              style={{ padding: '5px 9px', fontSize: '0.74rem', textDecoration: 'none', borderColor: 'rgba(56,189,248,0.45)', color: '#7dd3fc', flex: 1 }}
+                              title={place._email ? `Gmail to ${place._email}` : 'Open Gmail compose (click Find Email first to pre-fill)'}
+                            >
+                              <Mail size={12} /> {place._email ? 'Gmail ✓' : 'Gmail'}
+                            </a>
+                            {place.website && !place._email && (
+                              <button
+                                className="btn-ghost"
+                                style={{ padding: '5px 8px', fontSize: '0.73rem', border: '1px solid rgba(56,189,248,0.35)', color: '#7dd3fc' }}
+                                disabled={enrichingId === place.place_id}
+                                onClick={() => enrichPlaceCard(place)}
+                                title="Scan website to find public email & Instagram"
+                              >
+                                {enrichingId === place.place_id ? <RefreshCw size={12} className="spin" /> : <Search size={12} />} Email
+                              </button>
+                            )}
+                            {onOpenOutreach && (
+                              <button
+                                className="btn-ghost"
+                                style={{ padding: '5px 8px', fontSize: '0.73rem', border: '1px solid var(--border-subtle)' }}
+                                onClick={() =>
+                                  onOpenOutreach({
+                                    id: place.place_id,
+                                    name: place.name,
+                                    country: place._country || (selectedPreset.country === 'Europe' ? 'Europe' : selectedPreset.country),
+                                    city: place._city || '',
+                                    phone: place.phone || '',
+                                    email: place._email || '',
+                                    instagram: place._instagram || '',
+                                    website: place.website || '',
+                                    language: place._lang || selectedPreset.lang || 'en',
+                                    categories: place.suggested_categories || ['Home Decor & Objects'],
+                                    focus_notes: place.primary_type || '',
+                                  })
+                                }
+                                title="Open 10X Pitch Studio (4 angles + Auto-Find Email)"
+                              >
+                                <Send size={12} />
+                              </button>
+                            )}
+                          </div>
+                        </>
                       );
                     })()}
 

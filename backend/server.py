@@ -11,9 +11,11 @@ import csv
 import io
 import json
 import os
+import re
 import sqlite3
 import subprocess
 import uuid
+from urllib.parse import urljoin, urlparse
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -340,6 +342,10 @@ class AiTeamRequest(BaseModel):
     prospect_name: str = ""
     country: str = "France"
     budget_eur: Optional[float] = None
+
+
+class WebsiteEnrichRequest(BaseModel):
+    website: str
 
 
 # ---------------------------------------------------------------------------
@@ -1318,6 +1324,157 @@ def ai_team_assist(req: AiTeamRequest):
             f"Warm regards,\nHassan Tiguidda — {brand}\nWhatsApp: {wa} | Email: {em}"
         )
     return {"agent": "hermes", "reply": reply, "recommended_items": []}
+
+
+# ---------------------------------------------------------------------------
+# Website Contact Hunter (Auto-Find Public Email, Instagram, WhatsApp & Contact Form)
+# ---------------------------------------------------------------------------
+
+EMAIL_REGEX = re.compile(r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}")
+MAILTO_REGEX = re.compile(r"mailto:([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})", re.IGNORECASE)
+IG_REGEX = re.compile(r"https?://(?:www\.)?instagram\.com/([a-zA-Z0-9._]{2,35})/?", re.IGNORECASE)
+WA_REGEX = re.compile(r"https?://(?:api\.whatsapp\.com/send\?phone=|wa\.me/)([0-9]{8,16})", re.IGNORECASE)
+JUNK_EMAIL_DOMAINS = (
+    "sentry.io", "wixpress.com", "example.com", "domain.com", "email.com",
+    "yoursite.com", "yourdomain.com", "wordpress.org", "w3.org", "schema.org",
+    "shopify.com", "cloudflare.com", "googleapis.com", "gstatic.com",
+)
+JUNK_EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp", ".svg", ".gif", ".css", ".js")
+
+
+def _clean_emails(raw_list: List[str]) -> List[str]:
+    seen = set()
+    valid: List[str] = []
+    for raw in raw_list:
+        e = raw.strip().lower().strip(".,;:'\"")
+        if not e or e in seen or len(e) > 80:
+            continue
+        if any(e.endswith(ext) for ext in JUNK_EXTENSIONS):
+            continue
+        domain = e.split("@")[-1]
+        if any(j in domain for j in JUNK_EMAIL_DOMAINS):
+            continue
+        seen.add(e)
+        valid.append(e)
+
+    priority = ("wholesale", "b2b", "pro", "bonjour", "contact", "hello", "info", "sales", "shop", "boutique")
+    def _rank(em: str) -> int:
+        for i, p in enumerate(priority):
+            if em.startswith(p):
+                return i
+        return 99
+
+    valid.sort(key=_rank)
+    return valid[:5]
+
+
+def _extract_meta_and_links(html: str, base_url: str) -> Dict[str, str]:
+    title_m = re.search(r"<title[^>]*>([\s\S]*?)</title>", html, re.IGNORECASE)
+    desc_m = re.search(r'<meta[^>]+name=["\']description["\'][^>]+content=["\']([^"\']+)["\']', html, re.IGNORECASE) or \
+             re.search(r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+name=["\']description["\']', html, re.IGNORECASE)
+    title = re.sub(r"\s+", " ", title_m.group(1)).strip()[:120] if title_m else ""
+    desc = re.sub(r"\s+", " ", desc_m.group(1)).strip()[:220] if desc_m else ""
+
+    ig = ""
+    ig_m = IG_REGEX.search(html)
+    if ig_m and ig_m.group(1).lower() not in ("p", "reel", "explore", "accounts", "share"):
+        ig = f"https://www.instagram.com/{ig_m.group(1)}/"
+
+    wa = ""
+    wa_m = WA_REGEX.search(html)
+    if wa_m:
+        wa = f"+{wa_m.group(1)}"
+
+    contact_url = ""
+    for m in re.finditer(r'href=["\']([^"\']*(?:contact|kontakt|contacto|contatti|about|propos|mentions|impressum)[^"\']*)["\']', html, re.IGNORECASE):
+        href = m.group(1)
+        if href.startswith(("mailto:", "tel:", "#")):
+            continue
+        resolved = urljoin(base_url, href)
+        if resolved.startswith("http"):
+            contact_url = resolved
+            break
+
+    return {"title": title, "description": desc, "instagram": ig, "whatsapp": wa, "contact_url": contact_url}
+
+
+@app.post("/api/enrich/website")
+async def enrich_website(req: WebsiteEnrichRequest):
+    website = req.website.strip()
+    if not website:
+        raise HTTPException(status_code=400, detail="Website URL is required.")
+    if not re.match(r"^https?://", website, re.IGNORECASE):
+        website = f"https://{website}"
+    parsed = urlparse(website)
+    if not parsed.netloc:
+        raise HTTPException(status_code=400, detail="Invalid website URL.")
+    origin = f"{parsed.scheme}://{parsed.netloc}"
+
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0 Safari/537.36",
+        "Accept": "text/html,application/xhtml+xml",
+    }
+
+    async def _fetch(client: httpx.AsyncClient, url: str) -> str:
+        try:
+            r = await client.get(url, headers=headers, follow_redirects=True)
+            if r.status_code < 400:
+                return r.text[:250000]
+        except Exception:
+            pass
+        return ""
+
+    emails_raw: List[str] = []
+    instagram = ""
+    whatsapp = ""
+    contact_url = ""
+    site_title = ""
+    site_desc = ""
+
+    async with httpx.AsyncClient(timeout=7.0) as client:
+        home_html = await _fetch(client, website)
+        if home_html:
+            info = _extract_meta_and_links(home_html, website)
+            site_title = info["title"]
+            site_desc = info["description"]
+            instagram = info["instagram"]
+            whatsapp = info["whatsapp"]
+            contact_url = info["contact_url"]
+            emails_raw.extend(MAILTO_REGEX.findall(home_html))
+            emails_raw.extend(EMAIL_REGEX.findall(home_html))
+
+        if not _clean_emails(emails_raw):
+            candidates = []
+            for cand in [contact_url, f"{origin}/contact", f"{origin}/pages/contact", f"{origin}/contact-us", f"{origin}/mentions-legales", f"{origin}/impressum"]:
+                if cand and cand not in candidates:
+                    candidates.append(cand)
+            for cand in candidates[:4]:
+                html = await _fetch(client, cand)
+                if not html:
+                    continue
+                if not contact_url and len(html) > 500:
+                    contact_url = cand
+                emails_raw.extend(MAILTO_REGEX.findall(html))
+                emails_raw.extend(EMAIL_REGEX.findall(html))
+                info = _extract_meta_and_links(html, cand)
+                if not instagram and info["instagram"]:
+                    instagram = info["instagram"]
+                if not whatsapp and info["whatsapp"]:
+                    whatsapp = info["whatsapp"]
+                if _clean_emails(emails_raw):
+                    break
+
+    emails = _clean_emails(emails_raw)
+    return {
+        "website": website,
+        "email": emails[0] if emails else "",
+        "all_emails": emails,
+        "instagram": instagram,
+        "whatsapp": whatsapp,
+        "contact_url": contact_url or website,
+        "site_title": site_title,
+        "site_description": site_desc,
+    }
 
 
 if __name__ == "__main__":
