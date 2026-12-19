@@ -87,6 +87,16 @@ function orchestrateReply(message, ctx = {}) {
     };
   }
 
+  // 2.5. Agent Swarm Orchestrator
+  if (low.includes('orchestrat') || low.includes('agent swarm') || low.includes('mission') || low.includes('blitz') || low.includes('discovery box')) {
+    actions.push({ type: 'navigate', tab: 'swarm', label: 'Open Swarm Orchestrator (5 Agents)' });
+    return {
+      reply:
+        'Opened the **Atlas Swarm Orchestrator**! Pick a 1-click mission (**EU City Live Blitz**, **CRM Enrichment Swarm**, **€240 Discovery Box Campaign**, or **Hot Visitors & Follow-Up Closer**) and click **Launch Agent Swarm** to run Scout → Hunter Swarm → 150-Craft Curator → Multilingual Pitch Writer → Closer automatically.',
+      actions,
+    };
+  }
+
   // 3. Pitch Swarm trigger
   if (low.includes('pitch swarm') || low.includes('launch swarm') || low.includes('start pitching') || low.includes('swarm pitch')) {
     actions.push({

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Radar, Users, Package, Compass, Settings, Sparkles, CheckCircle2, WifiOff,
   Bot, FileText, Activity, BookOpen, Sun, Moon, MessageSquare, Copy, Check,
-  ExternalLink, Edit3, Eye, Cloud, Menu, X, BellRing
+  ExternalLink, Edit3, Eye, Cloud, Menu, X, BellRing, Cpu
 } from 'lucide-react';
 import SEED_PROSPECTS from './data/seed_prospects.json';
 import SEED_CATALOGUE from './data/catalogue.json';
@@ -12,6 +12,7 @@ import LivePlacesScanner from './components/LivePlacesScanner.jsx';
 import CatalogueStudio from './components/CatalogueStudio.jsx';
 import CatalogueManager from './components/CatalogueManager.jsx';
 import CatalogueVisitors from './components/CatalogueVisitors.jsx';
+import SwarmOrchestrator from './components/SwarmOrchestrator.jsx';
 import AiTeamHub from './components/AiTeamHub.jsx';
 import BillingStudio from './components/BillingStudio.jsx';
 import OperationsGuide from './components/OperationsGuide.jsx';
@@ -537,6 +538,7 @@ export default function App() {
   );
 
   const tabTitles = {
+    swarm: 'Atlas Swarm Orchestrator — 5-Agent Autonomous B2B Engine',
     scanner: 'Scout & Live European Places Scanner',
     prospects: 'Suivi Prospects — European B2B CRM',
     radar: 'Radar Pulse — European Opportunity Overview',
@@ -628,6 +630,10 @@ export default function App() {
           {/* Section 1: Prospection & Closing */}
           <div className="kw-section-label">Prospection & Closing</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+            <button className={`kw-nav-item ${activeTab === 'swarm' ? 'active' : ''}`} onClick={() => handleSelectTab('swarm')}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><Cpu size={16} /> Swarm Orchestrator</span>
+              <span className="badge badge-gold" style={{ fontSize: '0.6rem', padding: '1px 6px' }}>5 AGENTS</span>
+            </button>
             <button className={`kw-nav-item ${activeTab === 'scanner' ? 'active' : ''}`} onClick={() => handleSelectTab('scanner')}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><Radar size={16} /> Scout & Scanner</span>
               <span className="badge badge-sky" style={{ fontSize: '0.62rem', padding: '1px 6px' }}>90</span>
@@ -785,6 +791,15 @@ export default function App() {
 
             <button
               className="btn-secondary"
+              style={{ padding: '6px 11px', fontSize: '0.76rem', borderColor: 'rgba(230,161,92,0.55)', color: 'var(--gold-light)' }}
+              onClick={() => handleSelectTab('swarm')}
+              title="Open 5-Agent Swarm Orchestrator"
+            >
+              <Cpu size={13} /> Swarm
+            </button>
+
+            <button
+              className="btn-secondary"
               style={{ padding: '6px 11px', fontSize: '0.76rem', borderColor: 'rgba(16,185,129,0.45)', color: '#6ee7b7' }}
               onClick={() => setActiveTab('visitors')}
               title="See who visited your online catalogue website"
@@ -834,6 +849,35 @@ export default function App() {
 
         {/* Active Module Content */}
         <main style={{ maxWidth: 1440, width: '100%', margin: '0 auto', padding: '20px 22px 48px', flex: 1 }}>
+          {activeTab === 'swarm' && (
+            <SwarmOrchestrator
+              apiBase={API_BASE}
+              prospects={prospects}
+              catalogue={catalogue}
+              pitchedMap={pitchedMap}
+              visitorData={visitorData}
+              googlePlacesConfigured={googlePlacesConfigured}
+              savedPlaceIds={savedPlaceIds}
+              getPitchedInfo={getPitchedInfo}
+              onMarkPitched={markAsPitched}
+              onAddProspect={handleAddProspect}
+              onUpdateProspect={handleUpdateProspect}
+              onOpenOutreach={(lead) => {
+                setSwarmQueue([]);
+                setSwarmIndex(0);
+                setOutreachProspect(lead);
+              }}
+              onLaunchPitchSwarm={(queue) => {
+                if (!queue || queue.length === 0) return;
+                setSwarmQueue(queue);
+                setSwarmIndex(0);
+                setOutreachProspect(queue[0]);
+              }}
+              onCreateProformaFromQuote={handleCreateProformaFromQuote}
+              onOpenSettings={() => setShowSettings(true)}
+            />
+          )}
+
           {activeTab === 'radar' && (
             <RadarAnalytics
               prospects={prospects}
