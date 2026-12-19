@@ -4,6 +4,7 @@ import {
   AlertTriangle, KeyRound, ExternalLink, RefreshCw, Sparkles, Square,
   Mail, MessageSquare, Send, X, Trash2, Instagram
 } from 'lucide-react';
+import { launchSmartEmail, buildWhatsAppHref, isMobileDevice } from '../utils/outreachHelpers.js';
 
 const CRAFT_NICHES = [
   { id: 'concept', label: 'Boho & Artisan Concept Stores', templates: { fr: 'concept store décoration artisanale', en: 'artisan homeware concept store', nl: 'boho interieur concept store', de: 'Boho Interior Concept Store', es: 'concept store decoración artesanal', it: 'concept store arredamento artigianale' } },
@@ -92,7 +93,7 @@ export default function LivePlacesScanner({
   const stopRequestedRef = useRef(false);
 
   const enrichPlaceCard = async (place) => {
-    if (!place.website) return;
+    if (!place.website) return null;
     setEnrichingId(place.place_id);
     try {
       const resp = await fetch(`${apiBase}/api/enrich/website`, {
@@ -100,26 +101,54 @@ export default function LivePlacesScanner({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ website: place.website }),
       });
-      if (!resp.ok) return;
+      if (!resp.ok) return null;
       const data = await resp.json();
-      setResults((prev) =>
-        prev.map((p) =>
-          p.place_id === place.place_id
-            ? {
-                ...p,
-                _email: data.email || p._email || '',
-                _instagram: data.instagram || p._instagram || '',
-                _contactUrl: data.contact_url || p._contactUrl || '',
-                phone: p.phone || data.whatsapp || '',
-                _enriched: true,
-              }
-            : p
-        )
-      );
+      const updated = {
+        ...place,
+        _email: data.email || place._email || '',
+        _emailConfidence: data.email_confidence || 'none',
+        _instagram: data.instagram || place._instagram || '',
+        _contactUrl: data.contact_url || place._contactUrl || place.website,
+        _siteDescription: data.site_description || '',
+        suggested_categories: data.detected_crafts?.length ? data.detected_crafts : place.suggested_categories,
+        phone: place.phone || data.whatsapp || '',
+        _enriched: true,
+      };
+      setResults((prev) => prev.map((p) => (p.place_id === place.place_id ? updated : p)));
+      return updated;
     } catch {
-      // ignore
+      return null;
     } finally {
       setEnrichingId(null);
+    }
+  };
+
+  // Smart Email Pitch: auto-hunts email FIRST if missing, never opens an empty Gmail!
+  // On Mobile -> opens native Gmail/Mail App via mailto:. On Laptop -> opens Gmail Web Compose.
+  const handleSmartEmailPitch = async (place) => {
+    let target = place;
+    if (!target._email && !target._enriched && target.website) {
+      const hunted = await enrichPlaceCard(target);
+      if (hunted) target = hunted;
+    }
+    const pitch = buildQuickPitch(target);
+    if (target._email) {
+      launchSmartEmail({ to: target._email, subject: pitch.subject, body: pitch.body });
+    } else if (onOpenOutreach) {
+      // No public email found — open Pitch Studio showing Contact Form, IG DM & WhatsApp instead of empty Gmail!
+      onOpenOutreach({
+        id: target.place_id,
+        name: target.name,
+        country: target._country || (selectedPreset.country === 'Europe' ? 'Europe' : selectedPreset.country),
+        city: target._city || '',
+        phone: target.phone || '',
+        email: '',
+        instagram: target._instagram || '',
+        website: target._contactUrl || target.website || '',
+        language: target._lang || selectedPreset.lang || 'en',
+        categories: target.suggested_categories || ['Home Decor & Objects'],
+        focus_notes: target._siteDescription || target.primary_type || '',
+      });
     }
   };
 
@@ -711,21 +740,45 @@ export default function LivePlacesScanner({
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 8, borderTop: '1px solid var(--border-subtle)', paddingTop: 10 }}>
                     {(() => {
                       const pitch = buildQuickPitch(place);
-                      const cleanPhone = (place.phone || '').replace(/[^0-9]/g, '');
-                      const waHref = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(pitch.body)}`;
-                      const gmailHref = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(place._email || '')}&su=${encodeURIComponent(pitch.subject)}&body=${encodeURIComponent(pitch.body)}`;
+                      const waHref = buildWhatsAppHref({ phone: place.phone, body: pitch.body });
+                      const isHunting = enrichingId === place.place_id;
+                      const mobile = isMobileDevice();
                       return (
                         <>
-                          {(place._email || place._instagram) && (
+                          {(place._email || place._instagram || place._enriched) && (
                             <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                              {place._email && (
-                                <span className="badge badge-sky" style={{ fontSize: '0.68rem' }}>
+                              {place._email ? (
+                                <span className="badge badge-emerald" style={{ fontSize: '0.68rem' }}>
                                   <Mail size={10} /> {place._email}
                                 </span>
-                              )}
+                              ) : place._enriched ? (
+                                <span className="badge badge-muted" style={{ fontSize: '0.67rem' }}>
+                                  No public email — use Contact Form / IG / WA
+                                </span>
+                              ) : null}
                               {place._instagram && (
-                                <a href={place._instagram} target="_blank" rel="noreferrer" className="badge badge-purple" style={{ fontSize: '0.68rem', textDecoration: 'none' }}>
+                                <a
+                                  href={place._instagram}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  onClick={() => navigator.clipboard?.writeText(pitch.body)}
+                                  className="badge badge-purple"
+                                  style={{ fontSize: '0.68rem', textDecoration: 'none' }}
+                                >
                                   <Instagram size={10} /> IG DM
+                                </a>
+                              )}
+                              {place._enriched && !place._email && place._contactUrl && (
+                                <a
+                                  href={place._contactUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  onClick={() => navigator.clipboard?.writeText(pitch.body)}
+                                  className="badge badge-sky"
+                                  style={{ fontSize: '0.68rem', textDecoration: 'none' }}
+                                  title="Copies pitch & opens shop contact form"
+                                >
+                                  <ExternalLink size={10} /> Contact Form
                                 </a>
                               )}
                             </div>
@@ -741,27 +794,21 @@ export default function LivePlacesScanner({
                             >
                               <MessageSquare size={12} /> WA Pitch
                             </a>
-                            <a
-                              href={gmailHref}
-                              target="_blank"
-                              rel="noreferrer"
+                            <button
+                              type="button"
+                              disabled={isHunting}
+                              onClick={() => handleSmartEmailPitch(place)}
                               className="btn-secondary"
-                              style={{ padding: '5px 9px', fontSize: '0.74rem', textDecoration: 'none', borderColor: 'rgba(56,189,248,0.45)', color: '#7dd3fc', flex: 1 }}
-                              title={place._email ? `Gmail to ${place._email}` : 'Open Gmail compose (click Find Email first to pre-fill)'}
+                              style={{ padding: '5px 9px', fontSize: '0.74rem', borderColor: 'rgba(56,189,248,0.45)', color: '#7dd3fc', flex: 1 }}
+                              title={
+                                place._email
+                                  ? `Open ${mobile ? 'Gmail App' : 'Gmail'} to ${place._email}`
+                                  : 'Auto-hunts website for real email first, then opens Gmail'
+                              }
                             >
-                              <Mail size={12} /> {place._email ? 'Gmail ✓' : 'Gmail'}
-                            </a>
-                            {place.website && !place._email && (
-                              <button
-                                className="btn-ghost"
-                                style={{ padding: '5px 8px', fontSize: '0.73rem', border: '1px solid rgba(56,189,248,0.35)', color: '#7dd3fc' }}
-                                disabled={enrichingId === place.place_id}
-                                onClick={() => enrichPlaceCard(place)}
-                                title="Scan website to find public email & Instagram"
-                              >
-                                {enrichingId === place.place_id ? <RefreshCw size={12} className="spin" /> : <Search size={12} />} Email
-                              </button>
-                            )}
+                              {isHunting ? <RefreshCw size={12} className="spin" /> : <Mail size={12} />}
+                              {isHunting ? 'Hunting...' : place._email ? (mobile ? 'Gmail App ✓' : 'Gmail ✓') : 'Find & Email'}
+                            </button>
                             {onOpenOutreach && (
                               <button
                                 className="btn-ghost"
@@ -778,7 +825,7 @@ export default function LivePlacesScanner({
                                     website: place.website || '',
                                     language: place._lang || selectedPreset.lang || 'en',
                                     categories: place.suggested_categories || ['Home Decor & Objects'],
-                                    focus_notes: place.primary_type || '',
+                                    focus_notes: place._siteDescription || place.primary_type || '',
                                   })
                                 }
                                 title="Open 10X Pitch Studio (4 angles + Auto-Find Email)"

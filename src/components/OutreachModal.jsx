@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import {
   X, Copy, Check, Mail, MessageSquare, Sparkles, Languages, Send,
-  Search, RefreshCw, Instagram, ExternalLink, ChevronRight, Zap
+  Search, RefreshCw, Instagram, ExternalLink, ChevronRight, Zap, Smartphone
 } from 'lucide-react';
+import { buildSmartEmailHref, buildWhatsAppHref, isMobileDevice } from '../utils/outreachHelpers.js';
 
 const LANGUAGES = [
   { code: 'fr', label: 'Français (FR / BE / CH)' },
@@ -108,6 +109,8 @@ export default function OutreachModal({
   const [instagramUrl, setInstagramUrl] = useState(prospect.instagram || '');
   const [contactUrl, setContactUrl] = useState(prospect.website || '');
   const [siteHook, setSiteHook] = useState('');
+  const [detectedCrafts, setDetectedCrafts] = useState([]);
+  const [emailConfidence, setEmailConfidence] = useState('');
   const [hunting, setHunting] = useState(false);
   const [huntMsg, setHuntMsg] = useState('');
 
@@ -132,12 +135,15 @@ export default function OutreachModal({
     }
   }, [prospect.id]);
 
-  // Regenerate pitch whenever lang / angle / siteHook changes
+  // Regenerate pitch whenever lang / angle / siteHook / detectedCrafts changes
   useEffect(() => {
-    const p = buildAnglePitch(prospect, lang, angle, selectedCatalogueItems, artisanProfile, siteHook);
+    const enrichedProspect = detectedCrafts.length
+      ? { ...prospect, categories: detectedCrafts }
+      : prospect;
+    const p = buildAnglePitch(enrichedProspect, lang, angle, selectedCatalogueItems, artisanProfile, siteHook);
     setSubject(p.subject);
     setBody(p.body);
-  }, [prospect.id, lang, angle, siteHook]);
+  }, [prospect.id, lang, angle, siteHook, detectedCrafts]);
 
   const runContactHunt = async (urlOverride = null, silent = false) => {
     const targetUrl = (urlOverride || prospect.website || '').trim();
@@ -159,25 +165,31 @@ export default function OutreachModal({
       if (data.all_emails?.length > 0) {
         setFoundEmails(data.all_emails);
         setRecipientEmail(data.email);
+        setEmailConfidence(data.email_confidence || 'verified_public');
+      } else {
+        setEmailConfidence('none');
       }
       if (data.instagram) setInstagramUrl(data.instagram);
       if (data.contact_url) setContactUrl(data.contact_url);
       if (data.site_description) setSiteHook(data.site_description);
+      if (data.detected_crafts?.length > 0) setDetectedCrafts(data.detected_crafts);
 
-      // Persist discovered Email & IG back into CRM automatically
-      if (onUpdateProspect && (data.email || data.instagram)) {
+      // Persist discovered Email, IG & detected crafts back into CRM automatically
+      if (onUpdateProspect && (data.email || data.instagram || data.detected_crafts?.length)) {
         onUpdateProspect(prospect.id, {
           ...(data.email ? { email: data.email } : {}),
           ...(data.instagram ? { instagram: data.instagram } : {}),
+          ...(data.detected_crafts?.length ? { categories: data.detected_crafts } : {}),
         });
       }
 
       if (data.email) {
-        setHuntMsg(`Found ${data.all_emails.length} email(s)${data.instagram ? ' + Instagram' : ''} & saved to CRM!`);
+        const badge = data.email_confidence === 'verified_domain' ? 'Verified domain email' : 'Public email';
+        setHuntMsg(`${badge}: ${data.email} (${data.pages_scanned || 1} pages scanned)${data.instagram ? ' + IG' : ''} — saved to CRM!`);
       } else if (data.instagram) {
-        setHuntMsg('No public email on site — found Instagram & Contact Form link instead!');
+        setHuntMsg(`Scanned ${data.pages_scanned || 1} pages: no public email published — use Contact Form, IG DM, or WhatsApp below!`);
       } else {
-        setHuntMsg('No public email listed — use Contact Form, WhatsApp, or IG.');
+        setHuntMsg(`Scanned ${data.pages_scanned || 1} pages: no public email found — use Contact Form or WhatsApp below.`);
       }
     } catch (err) {
       if (!silent) setHuntMsg(`Could not scan site (${err.message}).`);
@@ -192,9 +204,11 @@ export default function OutreachModal({
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(recipientEmail.trim())}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-  const cleanPhone = (prospect.phone || '').replace(/[^0-9]/g, '');
-  const waUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(body)}`;
+  const mobile = isMobileDevice();
+  const hasEmail = Boolean(recipientEmail.trim());
+  const smartEmailUrl = buildSmartEmailHref({ to: recipientEmail.trim(), subject, body });
+  const appMailtoUrl = buildSmartEmailHref({ to: recipientEmail.trim(), subject, body, forceMailto: true });
+  const waUrl = buildWhatsAppHref({ phone: prospect.phone, body });
   const inSwarm = Array.isArray(swarmQueue) && swarmQueue.length > 1;
 
   return (
@@ -334,9 +348,42 @@ export default function OutreachModal({
               {copied ? <Check size={14} color="#10b981" /> : <Copy size={14} />}
               {copied ? 'Copied!' : 'Copy'}
             </button>
-            <a href={gmailUrl} target="_blank" rel="noreferrer" className="btn-secondary" style={{ padding: '7px 12px', textDecoration: 'none', borderColor: 'rgba(56,189,248,0.45)', color: '#7dd3fc' }}>
-              <Mail size={14} /> Gmail
-            </a>
+            {hasEmail ? (
+              <>
+                <a
+                  href={smartEmailUrl}
+                  target={mobile ? undefined : '_blank'}
+                  rel={mobile ? undefined : 'noreferrer'}
+                  className="btn-secondary"
+                  style={{ padding: '7px 12px', textDecoration: 'none', borderColor: 'rgba(56,189,248,0.55)', color: '#7dd3fc' }}
+                  title={mobile ? `Opens native Gmail / Mail App to ${recipientEmail}` : `Opens Gmail Web Compose to ${recipientEmail}`}
+                >
+                  <Mail size={14} /> {mobile ? 'Open Gmail App ✓' : 'Open Gmail ✓'}
+                </a>
+                {!mobile && (
+                  <a
+                    href={appMailtoUrl}
+                    className="btn-ghost"
+                    style={{ padding: '7px 10px', textDecoration: 'none', border: '1px solid var(--border-subtle)', fontSize: '0.75rem' }}
+                    title="Open native Mail / Gmail App (mailto:)"
+                  >
+                    <Smartphone size={13} /> App
+                  </a>
+                )}
+              </>
+            ) : (
+              <button
+                type="button"
+                disabled={hunting}
+                onClick={() => runContactHunt(null, false)}
+                className="btn-secondary"
+                style={{ padding: '7px 12px', borderColor: 'rgba(230,161,92,0.5)', color: '#fcd34d' }}
+                title="Recipient email is empty — click to hunt website or enter an email above"
+              >
+                {hunting ? <RefreshCw size={14} className="spin" /> : <Search size={14} />}
+                {hunting ? 'Finding Email...' : 'Find Email First'}
+              </button>
+            )}
             <a href={waUrl} target="_blank" rel="noreferrer" className="btn-secondary" style={{ padding: '7px 12px', textDecoration: 'none', borderColor: 'rgba(16,185,129,0.45)', color: '#6ee7b7' }}>
               <MessageSquare size={14} /> WhatsApp
             </a>
@@ -345,7 +392,7 @@ export default function OutreachModal({
                 href={instagramUrl}
                 target="_blank"
                 rel="noreferrer"
-                onClick={() => navigator.clipboard.writeText(body)}
+                onClick={() => navigator.clipboard?.writeText(body)}
                 className="btn-secondary"
                 style={{ padding: '7px 12px', textDecoration: 'none', borderColor: 'rgba(192,132,252,0.45)', color: '#d8b4fe' }}
                 title="Copies pitch & opens their Instagram profile to DM"
@@ -353,14 +400,14 @@ export default function OutreachModal({
                 <Instagram size={14} /> IG DM
               </a>
             )}
-            {contactUrl && !recipientEmail && (
+            {contactUrl && !hasEmail && (
               <a
                 href={contactUrl}
                 target="_blank"
                 rel="noreferrer"
-                onClick={() => navigator.clipboard.writeText(body)}
-                className="btn-ghost"
-                style={{ padding: '7px 10px', textDecoration: 'none', border: '1px solid var(--border-subtle)' }}
+                onClick={() => navigator.clipboard?.writeText(body)}
+                className="btn-secondary"
+                style={{ padding: '7px 12px', textDecoration: 'none', borderColor: 'rgba(56,189,248,0.45)', color: '#7dd3fc' }}
                 title="Copies pitch & opens website Contact Form"
               >
                 <ExternalLink size={13} /> Contact Form

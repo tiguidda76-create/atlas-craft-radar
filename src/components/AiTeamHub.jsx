@@ -3,6 +3,7 @@ import {
   Bot, Sparkles, Send, Copy, Check, Mail, MessageSquare, Package,
   Truck, Radar, UserCheck, PlusCircle, RefreshCw
 } from 'lucide-react';
+import { buildSmartEmailHref, isMobileDevice } from '../utils/outreachHelpers.js';
 
 const AI_AGENTS = [
   {
@@ -131,9 +132,11 @@ export default function AiTeamHub({
     setTimeout(() => setCopied(false), 1800);
   };
 
-  const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&su=${encodeURIComponent(
-    language === 'fr' ? 'Artisan à Marrakech – The Marrakech Collective' : 'Direct from Marrakech – The Marrakech Collective'
-  )}&body=${encodeURIComponent(reply)}`;
+  const mobile = isMobileDevice();
+  const gmailUrl = buildSmartEmailHref({
+    subject: language === 'fr' ? 'Artisan à Marrakech – The Marrakech Collective' : 'Direct from Marrakech – The Marrakech Collective',
+    body: reply,
+  });
   const waUrl = `https://wa.me/?text=${encodeURIComponent(reply)}`;
 
   return (
@@ -258,8 +261,8 @@ export default function AiTeamHub({
                     {copied ? <Check size={14} color="#10b981" /> : <Copy size={14} />}
                     {copied ? 'Copied' : 'Copy'}
                   </button>
-                  <a href={gmailUrl} target="_blank" rel="noreferrer" className="btn-ghost" style={{ textDecoration: 'none' }}>
-                    <Mail size={14} /> Gmail
+                  <a href={gmailUrl} target={mobile ? undefined : '_blank'} rel={mobile ? undefined : 'noreferrer'} className="btn-ghost" style={{ textDecoration: 'none' }}>
+                    <Mail size={14} /> {mobile ? 'Gmail App' : 'Gmail'}
                   </a>
                   <a href={waUrl} target="_blank" rel="noreferrer" className="btn-ghost" style={{ textDecoration: 'none' }}>
                     <MessageSquare size={14} /> WA

@@ -1332,75 +1332,157 @@ def ai_team_assist(req: AiTeamRequest):
 
 
 # ---------------------------------------------------------------------------
-# Website Contact Hunter (Auto-Find Public Email, Instagram, WhatsApp & Contact Form)
+# Website Contact Hunter v2 (Cloudflare decode + JSON-LD + EU Legal Pages + Craft Detection)
 # ---------------------------------------------------------------------------
 
 EMAIL_REGEX = re.compile(r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}")
+OBFUSCATED_EMAIL_REGEX = re.compile(r"([a-zA-Z0-9._%+-]+)\s*(?:\[at\]|\(at\)|\{at\}|\s+at\s+)\s*([a-zA-Z0-9.-]+\.[a-zA-Z]{2,})", re.IGNORECASE)
 MAILTO_REGEX = re.compile(r"mailto:([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})", re.IGNORECASE)
 IG_REGEX = re.compile(r"https?://(?:www\.)?instagram\.com/([a-zA-Z0-9._]{2,35})/?", re.IGNORECASE)
-WA_REGEX = re.compile(r"https?://(?:api\.whatsapp\.com/send\?phone=|wa\.me/)([0-9]{8,16})", re.IGNORECASE)
+WA_REGEX = re.compile(r"https?://(?:api\.whatsapp\.com/send\?phone=|wa\.me/)\+?([0-9]{8,16})", re.IGNORECASE)
 JUNK_EMAIL_DOMAINS = (
     "sentry.io", "wixpress.com", "example.com", "domain.com", "email.com",
     "yoursite.com", "yourdomain.com", "wordpress.org", "w3.org", "schema.org",
-    "shopify.com", "cloudflare.com", "googleapis.com", "gstatic.com",
+    "shopify.com", "cloudflare.com", "googleapis.com", "gstatic.com", "gravatar.com",
+    "klaviyo.com", "mailchimp.com", "sendinblue.com", "brevo.com", "hubspot.com",
+    "prestashop.com", "woocommerce.com", "squarespace.com", "bigcommerce.com",
+    "facebook.com", "instagram.com", "google.com", "apple.com", "stripe.com", "paypal.com",
 )
-JUNK_EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp", ".svg", ".gif", ".css", ".js")
+JUNK_PREFIXES = ("noreply", "no-reply", "donotreply", "mailer-daemon", "postmaster", "abuse", "webmaster", "security", "privacy", "dpo", "rgpd", "gdpr")
+JUNK_EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp", ".svg", ".gif", ".css", ".js", ".woff", ".ttf", ".ico")
 
 
-def _clean_emails(raw_list: List[str]) -> List[str]:
+def _decode_cf_email(hex_str: str) -> str:
+    try:
+        r = int(hex_str[:2], 16)
+        return "".join(chr(int(hex_str[i:i + 2], 16) ^ r) for i in range(2, len(hex_str), 2))
+    except Exception:
+        return ""
+
+
+def _extract_emails_v2(html: str) -> List[str]:
+    found: List[str] = []
+    if not html:
+        return found
+    for m in re.findall(r'data-cfemail=["\']([0-9a-fA-F]{6,})["\']', html):
+        dec = _decode_cf_email(m)
+        if "@" in dec:
+            found.append(dec)
+    for m in re.findall(r"/cdn-cgi/l/email-protection#([0-9a-fA-F]{6,})", html):
+        dec = _decode_cf_email(m)
+        if "@" in dec:
+            found.append(dec)
+    for block in re.findall(r'<script[^>]+application/ld\+json[^>]*>([\s\S]*?)</script>', html, re.IGNORECASE):
+        for em in re.findall(r'"email"\s*:\s*"([^"]+)"', block, re.IGNORECASE):
+            found.append(em.replace("mailto:", "").replace("MAILTO:", ""))
+
+    decoded = (
+        html.replace("&#64;", "@").replace("&#x40;", "@").replace("&commat;", "@")
+        .replace("&#46;", ".").replace("&#x2e;", ".").replace("%40", "@").replace("\\u0040", "@")
+    )
+    found.extend(MAILTO_REGEX.findall(decoded))
+    found.extend(EMAIL_REGEX.findall(decoded))
+    for u, d in OBFUSCATED_EMAIL_REGEX.findall(decoded):
+        found.append(f"{u}@{d}")
+    return found
+
+
+def _clean_emails(raw_list: List[str], site_host: str = "") -> List[str]:
+    host_root = re.sub(r"^www\.", "", site_host or "", flags=re.IGNORECASE).lower()
     seen = set()
     valid: List[str] = []
     for raw in raw_list:
-        e = raw.strip().lower().strip(".,;:'\"")
-        if not e or e in seen or len(e) > 80:
+        e = raw.strip().lower().replace("mailto:", "").strip(".,;:'\"<>()")
+        if not e or e in seen or len(e) > 80 or "@" not in e:
+            continue
+        local, domain = e.split("@", 1)
+        if not local or not domain or "." not in domain or ".." in local:
             continue
         if any(e.endswith(ext) for ext in JUNK_EXTENSIONS):
             continue
-        domain = e.split("@")[-1]
-        if any(j in domain for j in JUNK_EMAIL_DOMAINS):
+        if any(domain == j or domain.endswith(f".{j}") for j in JUNK_EMAIL_DOMAINS):
+            continue
+        if re.match(r"^\d{6,}$", local):
             continue
         seen.add(e)
         valid.append(e)
 
-    priority = ("wholesale", "b2b", "pro", "bonjour", "contact", "hello", "info", "sales", "shop", "boutique")
-    def _rank(em: str) -> int:
-        for i, p in enumerate(priority):
-            if em.startswith(p):
-                return i
-        return 99
+    preferred = ("wholesale", "b2b", "pro", "buying", "achat", "achats", "bonjour", "contact", "hello", "info", "sales", "shop", "boutique", "store", "service")
 
-    valid.sort(key=_rank)
-    return valid[:5]
+    def _score(em: str) -> int:
+        loc, dom = em.split("@", 1)
+        sc = 50
+        if host_root and (dom == host_root or dom.endswith(f".{host_root}") or host_root.split(".")[0] in dom):
+            sc += 40
+        for idx, p in enumerate(preferred):
+            if loc == p or loc.startswith(f"{p}.") or loc.startswith(f"{p}-") or loc.startswith(p):
+                sc += 25 - min(20, idx)
+                break
+        if any(loc.startswith(jp) for jp in JUNK_PREFIXES):
+            sc -= 60
+        return sc
+
+    valid.sort(key=_score, reverse=True)
+    return [e for e in valid if not any(e.startswith(jp) for jp in JUNK_PREFIXES)][:6]
 
 
-def _extract_meta_and_links(html: str, base_url: str) -> Dict[str, str]:
+def _extract_meta_and_links(html: str, base_url: str, origin: str) -> Dict[str, Any]:
     title_m = re.search(r"<title[^>]*>([\s\S]*?)</title>", html, re.IGNORECASE)
-    desc_m = re.search(r'<meta[^>]+name=["\']description["\'][^>]+content=["\']([^"\']+)["\']', html, re.IGNORECASE) or \
-             re.search(r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+name=["\']description["\']', html, re.IGNORECASE)
+    desc_m = (
+        re.search(r'<meta[^>]+name=["\']description["\'][^>]+content=["\']([^"\']+)["\']', html, re.IGNORECASE)
+        or re.search(r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+name=["\']description["\']', html, re.IGNORECASE)
+        or re.search(r'<meta[^>]+property=["\']og:description["\'][^>]+content=["\']([^"\']+)["\']', html, re.IGNORECASE)
+    )
     title = re.sub(r"\s+", " ", title_m.group(1)).strip()[:120] if title_m else ""
     desc = re.sub(r"\s+", " ", desc_m.group(1)).strip()[:220] if desc_m else ""
 
     ig = ""
-    ig_m = IG_REGEX.search(html)
-    if ig_m and ig_m.group(1).lower() not in ("p", "reel", "explore", "accounts", "share"):
-        ig = f"https://www.instagram.com/{ig_m.group(1)}/"
+    for handle in IG_REGEX.findall(html):
+        if handle.lower() not in ("p", "reel", "reels", "explore", "accounts", "share", "tv", "stories"):
+            ig = f"https://www.instagram.com/{handle}/"
+            break
 
     wa = ""
     wa_m = WA_REGEX.search(html)
     if wa_m:
         wa = f"+{wa_m.group(1)}"
 
-    contact_url = ""
-    for m in re.finditer(r'href=["\']([^"\']*(?:contact|kontakt|contacto|contatti|about|propos|mentions|impressum)[^"\']*)["\']', html, re.IGNORECASE):
+    links: List[str] = []
+    pat = re.compile(r"(contact|kontakt|contacto|contatti|mentions|legal|impressum|cgv|about|propos|wholesale|trade|pro|b2b|info|klantenservice|aviso)", re.IGNORECASE)
+    for m in re.finditer(r'href=["\']([^"\']+)["\']', html, re.IGNORECASE):
         href = m.group(1)
-        if href.startswith(("mailto:", "tel:", "#")):
+        if not href or href.startswith(("mailto:", "tel:", "#", "javascript:")):
+            continue
+        if not pat.search(href):
             continue
         resolved = urljoin(base_url, href)
-        if resolved.startswith("http"):
-            contact_url = resolved
-            break
+        if resolved.startswith(origin) and resolved not in links:
+            links.append(resolved)
 
-    return {"title": title, "description": desc, "instagram": ig, "whatsapp": wa, "contact_url": contact_url}
+    def _link_rank(u: str) -> int:
+        lu = u.lower()
+        if any(k in lu for k in ("wholesale", "b2b", "/pro")):
+            return 1
+        if any(k in lu for k in ("contact", "kontakt", "contacto", "contatti")):
+            return 2
+        if any(k in lu for k in ("mentions", "impressum", "aviso", "cgv", "legal")):
+            return 3
+        return 4
+
+    links.sort(key=_link_rank)
+
+    low_txt = f"{title} {desc} {html[:45000]}".lower()
+    craft_rules = [
+        ("Lighting & Pendants", ["luminaire", "suspension", "lamp", "lanterne", "applique", "lighting", "pendant", "lampe", "lámpara"]),
+        ("Rugs & Textiles", ["tapis", "berber", "kilim", "beni ourain", "rug", "carpet", "teppich", "alfombra", "coussin", "plaid"]),
+        ("Ceramics & Pottery", ["céramique", "poterie", "tamegroute", "zellige", "beldi", "ceramic", "pottery", "keramik", "cerámica"]),
+        ("Baskets & Straw Bags", ["panier", "vannerie", "cabas", "osier", "raphia", "doum", "basket", "rattan", "wicker", "rotin"]),
+        ("Wooden Tableware & Trays", ["plateau", "bois", "vaisselle", "art de la table", "tableware", "wooden tray", "olive wood"]),
+        ("Mirrors & Wall Decor", ["miroir", "mirror", "spiegel", "espejo", "décoration murale", "wall decor"]),
+        ("Furniture & Tables", ["mobilier", "meuble", "table basse", "banc", "tabouret", "furniture", "möbel", "muebles"]),
+    ]
+    detected = [name for name, kws in craft_rules if any(k in low_txt for k in kws)]
+    return {"title": title, "description": desc, "instagram": ig, "whatsapp": wa, "links": links, "detected_crafts": detected}
 
 
 @app.post("/api/enrich/website")
@@ -1414,17 +1496,19 @@ async def enrich_website(req: WebsiteEnrichRequest):
     if not parsed.netloc:
         raise HTTPException(status_code=400, detail="Invalid website URL.")
     origin = f"{parsed.scheme}://{parsed.netloc}"
+    host = parsed.hostname or ""
 
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0 Safari/537.36",
         "Accept": "text/html,application/xhtml+xml",
+        "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8,de;q=0.7,es;q=0.6",
     }
 
     async def _fetch(client: httpx.AsyncClient, url: str) -> str:
         try:
             r = await client.get(url, headers=headers, follow_redirects=True)
             if r.status_code < 400:
-                return r.text[:250000]
+                return r.text[:320000]
         except Exception:
             pass
         return ""
@@ -1432,53 +1516,70 @@ async def enrich_website(req: WebsiteEnrichRequest):
     emails_raw: List[str] = []
     instagram = ""
     whatsapp = ""
-    contact_url = ""
     site_title = ""
     site_desc = ""
+    detected_crafts: List[str] = []
+    candidate_links: List[str] = []
+    pages_scanned = 0
 
-    async with httpx.AsyncClient(timeout=7.0) as client:
+    async with httpx.AsyncClient(timeout=6.0) as client:
         home_html = await _fetch(client, website)
         if home_html:
-            info = _extract_meta_and_links(home_html, website)
+            pages_scanned += 1
+            info = _extract_meta_and_links(home_html, website, origin)
             site_title = info["title"]
             site_desc = info["description"]
             instagram = info["instagram"]
             whatsapp = info["whatsapp"]
-            contact_url = info["contact_url"]
-            emails_raw.extend(MAILTO_REGEX.findall(home_html))
-            emails_raw.extend(EMAIL_REGEX.findall(home_html))
+            detected_crafts = info["detected_crafts"]
+            candidate_links = info["links"]
+            emails_raw.extend(_extract_emails_v2(home_html))
 
-        if not _clean_emails(emails_raw):
-            candidates = []
-            for cand in [contact_url, f"{origin}/contact", f"{origin}/pages/contact", f"{origin}/contact-us", f"{origin}/mentions-legales", f"{origin}/impressum"]:
-                if cand and cand not in candidates:
-                    candidates.append(cand)
-            for cand in candidates[:4]:
-                html = await _fetch(client, cand)
+        fallbacks = [
+            f"{origin}/contact", f"{origin}/pages/contact", f"{origin}/contact-us",
+            f"{origin}/mentions-legales", f"{origin}/impressum", f"{origin}/contacto",
+            f"{origin}/contatti", f"{origin}/cgv",
+        ]
+        for fb in fallbacks:
+            if fb not in candidate_links:
+                candidate_links.append(fb)
+        candidate_links = candidate_links[:6]
+
+        contact_url = next((u for u in candidate_links if re.search(r"(contact|kontakt|contacto|contatti)", u, re.IGNORECASE)), candidate_links[0] if candidate_links else website)
+
+        if not _clean_emails(emails_raw, host) or not instagram:
+            import asyncio
+            pages = await asyncio.gather(*[_fetch(client, u) for u in candidate_links])
+            for cand, html in zip(candidate_links, pages):
                 if not html:
                     continue
-                if not contact_url and len(html) > 500:
-                    contact_url = cand
-                emails_raw.extend(MAILTO_REGEX.findall(html))
-                emails_raw.extend(EMAIL_REGEX.findall(html))
-                info = _extract_meta_and_links(html, cand)
-                if not instagram and info["instagram"]:
-                    instagram = info["instagram"]
-                if not whatsapp and info["whatsapp"]:
-                    whatsapp = info["whatsapp"]
-                if _clean_emails(emails_raw):
-                    break
+                pages_scanned += 1
+                emails_raw.extend(_extract_emails_v2(html))
+                sub = _extract_meta_and_links(html, cand, origin)
+                if not instagram and sub["instagram"]:
+                    instagram = sub["instagram"]
+                if not whatsapp and sub["whatsapp"]:
+                    whatsapp = sub["whatsapp"]
+                if not detected_crafts and sub["detected_crafts"]:
+                    detected_crafts = sub["detected_crafts"]
 
-    emails = _clean_emails(emails_raw)
+    emails = _clean_emails(emails_raw, host)
+    top_email = emails[0] if emails else ""
+    host_root = re.sub(r"^www\.", "", host, flags=re.IGNORECASE).lower()
+    confidence = "none" if not top_email else ("verified_domain" if (top_email.endswith(f"@{host_root}") or f"@{host_root.split('.')[0]}." in top_email) else "verified_public")
+
     return {
         "website": website,
-        "email": emails[0] if emails else "",
+        "email": top_email,
         "all_emails": emails,
+        "email_confidence": confidence,
         "instagram": instagram,
         "whatsapp": whatsapp,
-        "contact_url": contact_url or website,
+        "contact_url": contact_url,
         "site_title": site_title,
         "site_description": site_desc,
+        "detected_crafts": detected_crafts,
+        "pages_scanned": pages_scanned,
     }
 
 
