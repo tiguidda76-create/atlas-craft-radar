@@ -1,7 +1,8 @@
 import React, { useMemo } from 'react';
 import {
   Globe, Target, Sparkles, TrendingUp, Package, Building2,
-  ExternalLink, CheckCircle2, ArrowRight, Store, ShoppingBag
+  ExternalLink, CheckCircle2, ArrowRight, Store, ShoppingBag,
+  Clock, Flame, Send, FileText, Eye
 } from 'lucide-react';
 
 const B2B_PLATFORMS = [
@@ -143,7 +144,7 @@ function CategoryRadarChart({ catalogueCounts, prospectDemand }) {
       <div style={{ display: 'flex', gap: 18, fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: 4 }}>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
           <span style={{ width: 10, height: 10, borderRadius: 3, background: '#e6a15c' }} />
-          Your Catalogue Stock (151)
+          Your Catalogue Stock ({Object.values(catalogueCounts).reduce((a, b) => a + b, 0)})
         </span>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
           <span style={{ width: 10, height: 10, borderRadius: 3, background: '#38bdf8' }} />
@@ -157,6 +158,10 @@ function CategoryRadarChart({ catalogueCounts, prospectDemand }) {
 export default function RadarAnalytics({
   prospects,
   catalogue,
+  pitchedMap = {},
+  visitorData = null,
+  onOpenOutreach,
+  onCreateProformaFromQuote,
   onSelectCountry,
   onSelectCategory,
   onNavigate,
@@ -196,6 +201,52 @@ export default function RadarAnalytics({
 
   const maxCountry = stats.countries[0]?.[1] || 1;
 
+  // Build Follow-Up Queue from pitchedMap + CRM contacted leads (Day +4 & Day +10 cadence)
+  const followUpQueue = useMemo(() => {
+    const seen = new Set();
+    const items = [];
+    const now = Date.now();
+
+    Object.entries(pitchedMap || {}).forEach(([k, info]) => {
+      if (!info || !info.name) return;
+      const norm = String(info.name).trim().toLowerCase();
+      if (seen.has(norm)) return;
+      seen.add(norm);
+      const ts = info.pitchedAt ? new Date(info.pitchedAt).getTime() : now;
+      const daysAgo = Math.max(0, Math.floor((now - ts) / (1000 * 60 * 60 * 24)));
+      const matchedProspect = prospects.find((p) => String(p.name || '').trim().toLowerCase() === norm);
+      if (matchedProspect && ['Order Won', 'Replied'].includes(matchedProspect.stage)) return;
+
+      const status =
+        daysAgo >= 10
+          ? { label: 'Day +10 Final Follow-Up Due', color: '#f87171', urgent: true }
+          : daysAgo >= 4
+          ? { label: 'Day +4 Follow-Up Due Now', color: '#fbbf24', urgent: true }
+          : { label: `Pitched ${daysAgo === 0 ? 'today' : `${daysAgo}d ago`} · Next in ${Math.max(1, 4 - daysAgo)}d`, color: '#38bdf8', urgent: false };
+
+      items.push({
+        key: k,
+        name: info.name,
+        channel: info.channel || 'Email',
+        daysAgo,
+        status,
+        prospect: matchedProspect || {
+          id: k,
+          name: info.name,
+          country: 'Europe',
+          language: 'en',
+          categories: ['Home Decor & Objects'],
+          focus_notes: `Previously pitched via ${info.channel || 'Email'}`,
+        },
+      });
+    });
+
+    return items.sort((a, b) => b.daysAgo - a.daysAgo).slice(0, 8);
+  }, [pitchedMap, prospects]);
+
+  const hotVisitors = (visitorData?.summary?.hot_leads || []).slice(0, 5);
+  const quoteRequests = (visitorData?.quote_requests || []).slice(0, 4);
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
       {/* Hero Banner */}
@@ -231,7 +282,7 @@ export default function RadarAnalytics({
             <Target size={16} /> Scan More EU Cities
           </button>
           <button className="btn-secondary" onClick={() => onNavigate('catalogue')}>
-            <Package size={16} /> Open 151-Card Catalogue
+            <Package size={16} /> Open {catalogue.length}-Card Catalogue
           </button>
           <a
             href="https://marrakech-collective-catalogue.vercel.app"
@@ -309,6 +360,176 @@ export default function RadarAnalytics({
         })}
       </div>
 
+      {/* Today's Follow-Up Queue & Hot Catalogue Alerts */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
+          gap: 16,
+        }}
+      >
+        {/* Follow-Up Cadence Queue (Day +4 / Day +10) */}
+        <div className="glass-card" style={{ padding: 20 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+            <div>
+              <h3 style={{ fontSize: '0.98rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Clock size={16} color="var(--gold)" /> Follow-Up Queue (Day +4 &amp; +10)
+              </h3>
+              <p style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: 2 }}>
+                75% of European boutique orders close on Follow-Up #1 or #2.
+              </p>
+            </div>
+            <span className="badge badge-gold">{followUpQueue.length} tracked</span>
+          </div>
+
+          {followUpQueue.length === 0 ? (
+            <div style={{ padding: 14, borderRadius: 10, background: 'rgba(255,255,255,0.03)', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+              No pitches logged yet. Pitch boutiques in <strong>Scout &amp; Scanner</strong> or <strong>Suivi Prospects</strong> — they automatically appear here with Day +4 &amp; Day +10 follow-up reminders.
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {followUpQueue.map((fu) => (
+                <div
+                  key={fu.key}
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 10,
+                    padding: '9px 12px',
+                    borderRadius: 10,
+                    background: fu.status.urgent ? 'rgba(251,191,36,0.08)' : 'rgba(255,255,255,0.03)',
+                    border: fu.status.urgent ? '1px solid rgba(251,191,36,0.35)' : '1px solid var(--border-subtle)',
+                  }}
+                >
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontWeight: 700, fontSize: '0.84rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {fu.name}
+                    </div>
+                    <div style={{ fontSize: '0.72rem', color: fu.status.color, fontWeight: 600 }}>
+                      {fu.status.label} · via {fu.channel}
+                    </div>
+                  </div>
+                  {onOpenOutreach && (
+                    <button
+                      className="btn-secondary"
+                      style={{ padding: '5px 10px', fontSize: '0.73rem', flexShrink: 0 }}
+                      onClick={() => onOpenOutreach(fu.prospect)}
+                    >
+                      <Send size={12} /> Follow Up
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Hot Catalogue Visitors & Incoming Quote Bags */}
+        <div className="glass-card" style={{ padding: 20 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+            <div>
+              <h3 style={{ fontSize: '0.98rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Flame size={16} color="#10b981" /> Hot Catalogue Visitors &amp; Quotes
+              </h3>
+              <p style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: 2 }}>
+                Boutiques actively browsing your catalogue or submitting a Quote Bag.
+              </p>
+            </div>
+            <button className="btn-ghost" style={{ padding: '4px 9px', fontSize: '0.74rem' }} onClick={() => onNavigate('visitors')}>
+              <Eye size={13} /> All Visitors
+            </button>
+          </div>
+
+          {quoteRequests.length === 0 && hotVisitors.length === 0 ? (
+            <div style={{ padding: 14, borderRadius: 10, background: 'rgba(255,255,255,0.03)', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+              Share your tracked catalogue links (<code>?ref=BoutiqueName</code>) — visitors and Quote Bags appear here live with 1-click Proforma Invoice conversion.
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {quoteRequests.map((qr) => (
+                <div
+                  key={qr.id}
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 10,
+                    padding: '9px 12px',
+                    borderRadius: 10,
+                    background: 'rgba(16,185,129,0.1)',
+                    border: '1px solid rgba(16,185,129,0.4)',
+                  }}
+                >
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontWeight: 700, fontSize: '0.84rem', color: '#6ee7b7' }}>
+                      🛍️ Quote Bag · {qr.buyer_name || qr.visitor_ref || 'Catalogue Buyer'}
+                    </div>
+                    <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
+                      {qr.items?.length || 0} crafts selected · {qr.buyer_location || [qr.city, qr.country].filter(Boolean).join(', ') || 'Europe'}
+                    </div>
+                  </div>
+                  {onCreateProformaFromQuote && (
+                    <button
+                      className="btn-primary"
+                      style={{ padding: '5px 10px', fontSize: '0.73rem', flexShrink: 0 }}
+                      onClick={() => onCreateProformaFromQuote(qr)}
+                    >
+                      <FileText size={12} /> → Proforma
+                    </button>
+                  )}
+                </div>
+              ))}
+
+              {hotVisitors.slice(0, 4).map((hv, idx) => (
+                <div
+                  key={`${hv.name}-${idx}`}
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 10,
+                    padding: '8px 12px',
+                    borderRadius: 10,
+                    background: 'rgba(255,255,255,0.03)',
+                    border: '1px solid var(--border-subtle)',
+                  }}
+                >
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontWeight: 700, fontSize: '0.83rem' }}>
+                      {hv.is_named_boutique ? '🎯 ' : '🌍 '}
+                      {hv.name}
+                    </div>
+                    <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                      {[hv.city, hv.country].filter(Boolean).join(', ') || 'Direct'} · {hv.visits} actions · {hv.hot_actions} hot clicks
+                    </div>
+                  </div>
+                  {onOpenOutreach && (
+                    <button
+                      className="btn-secondary"
+                      style={{ padding: '5px 10px', fontSize: '0.72rem', flexShrink: 0 }}
+                      onClick={() =>
+                        onOpenOutreach({
+                          id: `vis-${hv.name}`,
+                          name: hv.name,
+                          country: hv.country || 'Europe',
+                          city: hv.city || '',
+                          language: hv.country === 'FR' || hv.country === 'BE' ? 'fr' : 'en',
+                          categories: ['Home Decor & Objects'],
+                          focus_notes: `Visited online catalogue (${hv.visits} actions): ${(hv.items_viewed || []).join(', ')}`,
+                        })
+                      }
+                    >
+                      <Send size={12} /> Warm Pitch
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
       {/* Main Radar Grid: Spider Radar + Country Breakdown */}
       <div
         style={{
@@ -323,7 +544,7 @@ export default function RadarAnalytics({
             <div>
               <h3 style={{ fontSize: '1.05rem', fontWeight: 700 }}>Craft Category Radar</h3>
               <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                Your 151 Marrakech Collective cards vs. European buyer demand
+                Your {catalogue.length} Marrakech Collective cards vs. European buyer demand
               </p>
             </div>
             <Sparkles size={18} color="#e6a15c" />

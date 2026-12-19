@@ -67,15 +67,26 @@ function summarizeEvents(events) {
     .sort((a, b) => (b.hot_actions * 5 + b.visits) - (a.hot_actions * 5 + a.visits))
     .slice(0, 15);
 
+  const quoteRequests = events
+    .filter(
+      (ev) =>
+        ['quote_submit', 'whatsapp_click', 'email_click'].includes(ev.event) &&
+        Array.isArray(ev.items) &&
+        ev.items.length > 0
+    )
+    .slice(0, 30);
+
   return {
     total_events: events.length,
     unique_visitors: uniqueIds.size,
     named_boutiques: Object.values(namedMap).filter((x) => x.is_named_boutique).length,
     hot_intent_clicks: hotIntentCount,
+    quote_requests_count: quoteRequests.length,
     by_country: Object.entries(byCountry)
       .sort((a, b) => b[1] - a[1])
       .map(([name, count]) => ({ name, count })),
     hot_leads: hotLeads,
+    quote_requests: quoteRequests,
   };
 }
 
@@ -84,16 +95,19 @@ export default async function handler(req, res) {
   if (!token) {
     return res.status(200).json({
       configured: false,
-      summary: { total_events: 0, unique_visitors: 0, named_boutiques: 0, hot_intent_clicks: 0, by_country: [], hot_leads: [] },
+      summary: { total_events: 0, unique_visitors: 0, named_boutiques: 0, hot_intent_clicks: 0, quote_requests_count: 0, by_country: [], hot_leads: [] },
+      quote_requests: [],
       events: [],
     });
   }
 
   try {
     const events = await fetchBlobEvents(token);
+    const summary = summarizeEvents(events);
     return res.status(200).json({
       configured: true,
-      summary: summarizeEvents(events),
+      summary,
+      quote_requests: summary.quote_requests || [],
       events,
     });
   } catch (err) {

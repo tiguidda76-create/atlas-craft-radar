@@ -25,6 +25,8 @@ export default function CatalogueManager({
 }) {
   const [search, setSearch] = useState('');
   const [catFilter, setCatFilter] = useState('All');
+  const [onlyMissingPrice, setOnlyMissingPrice] = useState(false);
+  const [inlinePrices, setInlinePrices] = useState({});
   const [modalMode, setModalMode] = useState(null); // 'add' | 'edit' | null
   const [editingId, setEditingId] = useState(null);
   const [customCategory, setCustomCategory] = useState('');
@@ -67,17 +69,41 @@ export default function CatalogueManager({
     return Array.from(set);
   }, [catalogue]);
 
+  const missingPriceCount = useMemo(
+    () => catalogue.filter((it) => it.min_price_eur == null || it.min_price_eur === '').length,
+    [catalogue]
+  );
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return catalogue.filter((it) => {
       if (catFilter !== 'All' && it.category !== catFilter) return false;
+      if (onlyMissingPrice && it.min_price_eur != null && it.min_price_eur !== '') return false;
       if (q) {
         const hay = `${it.title_en} ${it.title_fr} ${it.card_number} ${(it.skus || []).join(' ')} ${it.category}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [catalogue, catFilter, search]);
+  }, [catalogue, catFilter, onlyMissingPrice, search]);
+
+  const handleSaveInlinePrice = async (item) => {
+    const draft = inlinePrices[item.id];
+    if (!draft) return;
+    const minP = draft.min === '' || draft.min === undefined ? null : Number(draft.min);
+    const maxP = draft.max === '' || draft.max === undefined ? null : Number(draft.max);
+    if (minP == null || Number.isNaN(minP)) return;
+    await onUpdateArticle(item.id, {
+      min_price_eur: minP,
+      max_price_eur: maxP && !Number.isNaN(maxP) ? maxP : null,
+    });
+    setInlinePrices((prev) => {
+      const next = { ...prev };
+      delete next[item.id];
+      return next;
+    });
+    setStatusMsg(`Saved EUR price for "${item.title_en}". Click "Publish Live to Website" when done.`);
+  };
 
   const openAddModal = () => {
     setEditingId(null);
@@ -264,6 +290,15 @@ export default function CatalogueManager({
               </option>
             ))}
           </select>
+          <button
+            type="button"
+            className={onlyMissingPrice ? 'btn-primary' : 'btn-secondary'}
+            style={{ padding: '7px 13px', fontSize: '0.8rem' }}
+            onClick={() => setOnlyMissingPrice((v) => !v)}
+            title="Quickly filter and add EUR prices to articles currently showing Price on Request"
+          >
+            € Missing EUR Price ({missingPriceCount})
+          </button>
         </div>
       </div>
 
@@ -306,7 +341,47 @@ export default function CatalogueManager({
                   <span className="badge badge-sky">{item.category}</span>
                 </td>
                 <td style={{ fontWeight: 700, color: 'var(--gold-light)', whiteSpace: 'nowrap' }}>
-                  {item.price_display}
+                  {item.min_price_eur != null ? (
+                    <span>{item.price_display}</span>
+                  ) : (
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                      <input
+                        type="number"
+                        className="input-dark"
+                        style={{ width: 66, padding: '4px 7px', fontSize: '0.76rem' }}
+                        placeholder="Min €"
+                        value={inlinePrices[item.id]?.min ?? ''}
+                        onChange={(e) =>
+                          setInlinePrices((prev) => ({
+                            ...prev,
+                            [item.id]: { ...(prev[item.id] || {}), min: e.target.value },
+                          }))
+                        }
+                      />
+                      <input
+                        type="number"
+                        className="input-dark"
+                        style={{ width: 66, padding: '4px 7px', fontSize: '0.76rem' }}
+                        placeholder="Max €"
+                        value={inlinePrices[item.id]?.max ?? ''}
+                        onChange={(e) =>
+                          setInlinePrices((prev) => ({
+                            ...prev,
+                            [item.id]: { ...(prev[item.id] || {}), max: e.target.value },
+                          }))
+                        }
+                      />
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        style={{ padding: '4px 8px', fontSize: '0.72rem' }}
+                        disabled={!inlinePrices[item.id]?.min}
+                        onClick={() => handleSaveInlinePrice(item)}
+                      >
+                        <Save size={12} />
+                      </button>
+                    </div>
+                  )}
                 </td>
                 <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                   <div style={{ display: 'inline-flex', gap: 6 }}>

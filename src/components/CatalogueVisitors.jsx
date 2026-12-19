@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   Eye, RefreshCw, Flame, Globe, Smartphone, Laptop, Copy, Check,
-  ExternalLink, Link2, Sparkles, Clock, Send
+  ExternalLink, Link2, Sparkles, Clock, Send, FileText, ShoppingBag
 } from 'lucide-react';
 
 const PUBLIC_CATALOGUE_BASE = 'https://marrakech-collective-catalogue.vercel.app';
@@ -11,6 +11,8 @@ const EVENT_LABELS = {
   category_view: { label: 'Browsed Category', badge: 'badge-muted' },
   item_zoom: { label: 'Zoomed Craft Piece', badge: 'badge-purple' },
   add_to_quote: { label: '🔥 Added to Quote Bag', badge: 'badge-gold' },
+  quote_submit: { label: '🛍️ Submitted Quote Bag', badge: 'badge-emerald' },
+  sample_box_click: { label: '📦 Discovery Box Interest', badge: 'badge-gold' },
   whatsapp_click: { label: '🔥 Clicked WhatsApp', badge: 'badge-emerald' },
   email_click: { label: '🔥 Clicked Email Quote', badge: 'badge-emerald' },
 };
@@ -24,11 +26,12 @@ function timeAgo(iso) {
   return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
-export default function CatalogueVisitors({ apiBase, onOpenOutreach }) {
+export default function CatalogueVisitors({ apiBase, onOpenOutreach, onCreateProformaFromQuote, onRefreshParent }) {
   const [loading, setLoading] = useState(false);
   const [data, setData] = useState({
     configured: true,
     summary: { total_events: 0, unique_visitors: 0, named_boutiques: 0, hot_intent_clicks: 0, by_country: [], hot_leads: [] },
+    quote_requests: [],
     events: [],
   });
   const [error, setError] = useState('');
@@ -43,6 +46,7 @@ export default function CatalogueVisitors({ apiBase, onOpenOutreach }) {
       const json = await resp.json();
       if (!resp.ok) throw new Error(json.detail || 'Could not load visitor telemetry');
       setData(json);
+      if (onRefreshParent) onRefreshParent();
     } catch (err) {
       setError(err.message);
     } finally {
@@ -65,6 +69,7 @@ export default function CatalogueVisitors({ apiBase, onOpenOutreach }) {
   };
 
   const { summary, events } = data;
+  const quoteRequests = data.quote_requests || summary.quote_requests || [];
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
@@ -146,6 +151,61 @@ export default function CatalogueVisitors({ apiBase, onOpenOutreach }) {
 
         {error && <div style={{ marginTop: 10, fontSize: '0.82rem', color: '#fca5a5' }}>{error}</div>}
       </div>
+
+      {/* Incoming Quote Bags -> 1-Click Proforma Invoice */}
+      {quoteRequests.length > 0 && (
+        <div
+          className="glass-card"
+          style={{
+            padding: 20,
+            borderColor: 'rgba(16,185,129,0.5)',
+            background: 'linear-gradient(135deg, rgba(16,185,129,0.12), rgba(13,18,30,0.92))',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
+            <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: '#6ee7b7', display: 'flex', alignItems: 'center', gap: 8 }}>
+              <ShoppingBag size={18} /> Incoming Catalogue Quote Bags ({quoteRequests.length})
+            </h3>
+            <span className="badge badge-emerald">1-CLICK PROFORMA CONVERSION</span>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 12 }}>
+            {quoteRequests.map((qr) => (
+              <div key={qr.id} className="glass-panel" style={{ padding: 14, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 10 }}>
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <strong style={{ fontSize: '0.92rem', color: 'var(--gold-light)' }}>
+                      {qr.buyer_name || qr.visitor_ref || 'Catalogue Buyer'}
+                    </strong>
+                    <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>{timeAgo(qr.timestamp)}</span>
+                  </div>
+                  <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginTop: 2 }}>
+                    {qr.buyer_location || [qr.city, qr.country].filter(Boolean).join(', ') || 'Europe'} · {qr.items?.length || 0} craft lines
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 8 }}>
+                    {(qr.items || []).slice(0, 4).map((it, i) => (
+                      <div key={i} style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {it.qty}× [{it.ref}] {it.title}
+                        </span>
+                        {it.unit_price > 0 && <strong style={{ color: 'var(--gold-light)' }}>{it.unit_price}€</strong>}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                {onCreateProformaFromQuote && (
+                  <button
+                    className="btn-primary"
+                    style={{ width: '100%', padding: '7px 12px', fontSize: '0.78rem' }}
+                    onClick={() => onCreateProformaFromQuote(qr)}
+                  >
+                    <FileText size={14} /> Convert to Facture Proforma (EUR)
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Hot Interested Visitors Leaderboard */}
       {summary.hot_leads.length > 0 && (

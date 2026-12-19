@@ -1804,6 +1804,11 @@ async def get_catalogue_visitors():
             named_map[label]["items_viewed"].append(det)
 
     hot_leads = sorted(named_map.values(), key=lambda x: -(x["hot_actions"] * 5 + x["visits"]))[:15]
+    quote_requests = [
+        ev for ev in events
+        if ev.get("event") in ("quote_submit", "whatsapp_click", "email_click")
+        and isinstance(ev.get("items"), list) and len(ev.get("items", [])) > 0
+    ][:30]
     return {
         "configured": True,
         "summary": {
@@ -1811,11 +1816,90 @@ async def get_catalogue_visitors():
             "unique_visitors": len(unique_ids),
             "named_boutiques": sum(1 for x in named_map.values() if x["is_named_boutique"]),
             "hot_intent_clicks": hot_intent,
+            "quote_requests_count": len(quote_requests),
             "by_country": [{"name": k, "count": v} for k, v in sorted(by_country.items(), key=lambda x: -x[1])],
             "hot_leads": hot_leads,
         },
+        "quote_requests": quote_requests,
         "events": events,
     }
+
+
+# ---------------------------------------------------------------------------
+# Cloud State Sync (Laptop <-> Phone CRM, Pitched Log & Invoices via Vercel Blob)
+# ---------------------------------------------------------------------------
+
+BLOB_STATE_PATH = "dashboard_state.json"
+
+
+async def _read_cloud_state(token: str) -> Optional[Dict[str, Any]]:
+    async with httpx.AsyncClient(timeout=12.0) as client:
+        lr = await client.get(
+            f"https://blob.vercel-storage.com?prefix={BLOB_STATE_PATH}&limit=5",
+            headers={"Authorization": f"Bearer {token}", "x-api-version": "13"},
+        )
+        if lr.status_code != 200:
+            return None
+        blobs = lr.json().get("blobs", [])
+        match = next((b for b in blobs if b.get("pathname") == BLOB_STATE_PATH), blobs[0] if blobs else None)
+        if not match or not match.get("url"):
+            return None
+        dr = await client.get(match["url"], headers={"Authorization": f"Bearer {token}"})
+        if dr.status_code != 200:
+            return None
+        return dr.json()
+
+
+@app.get("/api/sync")
+async def get_cloud_sync_state():
+    token = load_env_file().get("BLOB_READ_WRITE_TOKEN", "").strip()
+    if not token:
+        return {"configured": False, "state": None}
+    try:
+        state = await _read_cloud_state(token)
+        return {"configured": True, "state": state}
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Sync read failed: {exc}")
+
+
+@app.post("/api/sync")
+async def save_cloud_sync_state(payload: Dict[str, Any]):
+    token = load_env_file().get("BLOB_READ_WRITE_TOKEN", "").strip()
+    if not token:
+        return {"configured": False, "synced": False}
+    try:
+        existing = (await _read_cloud_state(token)) or {}
+        merged_pitched = {**(existing.get("pitchedMap") or {}), **(payload.get("pitchedMap") or {})}
+        for rk in payload.get("removedPitchedKeys") or []:
+            merged_pitched.pop(rk, None)
+
+        next_state = {
+            "prospects": payload["prospects"] if isinstance(payload.get("prospects"), list) else existing.get("prospects", []),
+            "pitchedMap": merged_pitched,
+            "invoices": payload["invoices"] if isinstance(payload.get("invoices"), list) else existing.get("invoices", []),
+            "updatedAt": datetime.utcnow().isoformat() + "Z",
+        }
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            pr = await client.put(
+                f"https://blob.vercel-storage.com/{BLOB_STATE_PATH}",
+                headers={
+                    "Authorization": f"Bearer {token}",
+                    "x-api-version": "13",
+                    "x-content-type": "application/json",
+                    "x-add-random-suffix": "0",
+                    "x-allow-overwrite": "1",
+                    "x-vercel-blob-access": "private",
+                    "Content-Type": "application/json",
+                },
+                content=json.dumps(next_state, ensure_ascii=False),
+            )
+            if pr.status_code >= 400:
+                raise HTTPException(status_code=500, detail=f"Blob PUT error ({pr.status_code}): {pr.text[:160]}")
+        return {"configured": True, "synced": True, "updatedAt": next_state["updatedAt"]}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Sync save failed: {exc}")
 
 
 if __name__ == "__main__":

@@ -1,7 +1,8 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Radar, Users, Package, Compass, Settings, Sparkles, CheckCircle2, WifiOff,
-  Bot, FileText, Activity, BookOpen, Sun, Moon, MessageSquare, Copy, Check, ExternalLink, Edit3, Eye
+  Bot, FileText, Activity, BookOpen, Sun, Moon, MessageSquare, Copy, Check,
+  ExternalLink, Edit3, Eye, Cloud, Menu, X, BellRing
 } from 'lucide-react';
 import SEED_PROSPECTS from './data/seed_prospects.json';
 import SEED_CATALOGUE from './data/catalogue.json';
@@ -100,11 +101,14 @@ export default function App() {
 
   const unmarkPitched = (target) => {
     if (!target) return;
+    const keysToRemove = [];
+    if (target.place_id) keysToRemove.push(target.place_id);
+    if (target.id) keysToRemove.push(target.id);
+    if (target.name) keysToRemove.push(`name:${String(target.name).trim().toLowerCase()}`);
+    removedPitchedRef.current = [...removedPitchedRef.current, ...keysToRemove];
     setPitchedMap((prev) => {
       const next = { ...prev };
-      if (target.place_id) delete next[target.place_id];
-      if (target.id) delete next[target.id];
-      if (target.name) delete next[`name:${String(target.name).trim().toLowerCase()}`];
+      keysToRemove.forEach((k) => delete next[k]);
       return next;
     });
   };
@@ -125,21 +129,130 @@ export default function App() {
   const [showSettings, setShowSettings] = useState(false);
   const [showCopilot, setShowCopilot] = useState(false);
   const [externalScanTrigger, setExternalScanTrigger] = useState(null);
+  const [visitorData, setVisitorData] = useState(null);
   const [visitorCount, setVisitorCount] = useState(0);
+  const [syncStatus, setSyncStatus] = useState('idle'); // 'idle' | 'syncing' | 'synced' | 'offline'
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [draftInvoicePrefill, setDraftInvoicePrefill] = useState(null);
+  const [invoices, setInvoices] = useState(() => {
+    try {
+      const saved = localStorage.getItem('atlas_craft_invoices_v1');
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    return [];
+  });
+  const cloudReadyRef = useRef(false);
+  const removedPitchedRef = useRef([]);
 
   const loadVisitorCount = async () => {
     try {
       const r = await fetch(`${API_BASE}/api/visitors`);
       if (r.ok) {
         const j = await r.json();
+        setVisitorData(j);
         setVisitorCount(j?.summary?.total_events || 0);
       }
     } catch {}
   };
 
+  const loadCloudSync = async () => {
+    try {
+      setSyncStatus('syncing');
+      const r = await fetch(`${API_BASE}/api/sync`);
+      if (!r.ok) {
+        setSyncStatus('offline');
+        cloudReadyRef.current = true;
+        return;
+      }
+      const j = await r.json();
+      if (!j.configured) {
+        setSyncStatus('offline');
+        cloudReadyRef.current = true;
+        return;
+      }
+      const st = j.state;
+      if (st) {
+        if (st.pitchedMap && typeof st.pitchedMap === 'object') {
+          setPitchedMap((prev) => ({ ...st.pitchedMap, ...prev }));
+        }
+        if (Array.isArray(st.prospects) && st.prospects.length > 0) {
+          setProspects((prev) => {
+            const byKey = new Map();
+            [...st.prospects, ...prev].forEach((p) => {
+              const k = p.place_id || p.id || String(p.name || '').toLowerCase();
+              if (!byKey.has(k)) byKey.set(k, p);
+              else {
+                const cur = byKey.get(k);
+                byKey.set(k, {
+                  ...cur,
+                  ...p,
+                  email: p.email || cur.email || '',
+                  phone: p.phone || cur.phone || '',
+                  instagram: p.instagram || cur.instagram || '',
+                });
+              }
+            });
+            return Array.from(byKey.values());
+          });
+        }
+        if (Array.isArray(st.invoices) && st.invoices.length > 0) {
+          setInvoices((prev) => {
+            const map = new Map();
+            [...st.invoices, ...prev].forEach((inv) => {
+              map.set(inv.id || inv.invoice_number, inv);
+            });
+            return Array.from(map.values());
+          });
+        }
+      }
+      setSyncStatus('synced');
+      cloudReadyRef.current = true;
+    } catch {
+      setSyncStatus('offline');
+      cloudReadyRef.current = true;
+    }
+  };
+
   useEffect(() => {
     loadVisitorCount();
+    loadCloudSync();
   }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('atlas_craft_invoices_v1', JSON.stringify(invoices));
+    } catch {}
+  }, [invoices]);
+
+  // Auto-sync CRM prospects, Pitched log & Invoices to Vercel Blob so Laptop & Phone stay in sync
+  useEffect(() => {
+    if (!cloudReadyRef.current) return;
+    const timer = setTimeout(async () => {
+      try {
+        setSyncStatus('syncing');
+        const r = await fetch(`${API_BASE}/api/sync`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            prospects,
+            pitchedMap,
+            invoices,
+            removedPitchedKeys: removedPitchedRef.current,
+          }),
+        });
+        removedPitchedRef.current = [];
+        if (r.ok) {
+          const j = await r.json();
+          setSyncStatus(j.synced ? 'synced' : 'offline');
+        } else {
+          setSyncStatus('offline');
+        }
+      } catch {
+        setSyncStatus('offline');
+      }
+    }, 1100);
+    return () => clearTimeout(timer);
+  }, [prospects, pitchedMap, invoices]);
 
   const loadBackendData = async () => {
     try {
@@ -436,49 +549,97 @@ export default function App() {
     guide: 'Guide Export Maroc → Europe & Scripts B2B',
   };
 
+  const handleSelectTab = (tab) => {
+    setActiveTab(tab);
+    setMobileMenuOpen(false);
+  };
+
+  const handleCreateProformaFromQuote = (quoteReq) => {
+    if (!quoteReq) return;
+    const rawItems = Array.isArray(quoteReq.items) ? quoteReq.items : [];
+    const mappedItems = rawItems.map((it) => {
+      const catMatch = catalogue.find(
+        (c) => c.id === it.id || c.card_number === it.ref || (c.skus || []).includes(it.ref)
+      );
+      return {
+        ref: it.ref || catMatch?.skus?.[0] || catMatch?.card_number || 'CRAFT',
+        description: it.title || catMatch?.title_en || 'Moroccan Handcrafted Piece',
+        qty: Number(it.qty) || 1,
+        unit_price: Number(it.unit_price) || catMatch?.min_price_eur || 35,
+      };
+    });
+    setDraftInvoicePrefill({
+      id: Date.now(),
+      client_name: quoteReq.buyer_name || quoteReq.visitor_ref || `Catalogue Guest (${quoteReq.city || quoteReq.country || 'EU'})`,
+      client_country: quoteReq.buyer_location || [quoteReq.city, quoteReq.country].filter(Boolean).join(', ') || 'Europe',
+      items: mappedItems,
+      notes: `Generated from Online Catalogue Quote Bag (${new Date(quoteReq.timestamp || Date.now()).toLocaleDateString()}) · Direct Marrakech Workshop · No MOQ.`,
+    });
+    setActiveTab('billing');
+    setMobileMenuOpen(false);
+  };
+
   return (
     <div className="kw-shell" data-theme={theme} style={{ background: 'var(--bg-dark)', color: 'var(--text-main)' }}>
-      {/* Left Sidebar (Radar Pulse / Atlas OS v3.0 Style) */}
-      <aside className="kw-sidebar no-print">
+      {/* Mobile Sidebar Backdrop */}
+      {mobileMenuOpen && (
+        <div
+          className="kw-mobile-backdrop no-print"
+          onClick={() => setMobileMenuOpen(false)}
+        />
+      )}
+
+      {/* Left Sidebar (Radar Pulse / Atlas OS v3.0 Style — Collapsible Drawer on Mobile) */}
+      <aside className={`kw-sidebar no-print ${mobileMenuOpen ? 'mobile-open' : ''}`}>
         <div>
           {/* Brand Logo */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '4px 8px 14px', borderBottom: '1px solid var(--border-subtle)' }}>
-            <div
-              style={{
-                width: 38,
-                height: 38,
-                borderRadius: 11,
-                background: 'linear-gradient(135deg, #e6a15c 0%, #b46927 100%)',
-                color: '#070a12',
-                display: 'grid',
-                placeItems: 'center',
-                boxShadow: '0 4px 14px rgba(230,161,92,0.35)',
-                flexShrink: 0,
-              }}
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '4px 8px 14px', borderBottom: '1px solid var(--border-subtle)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <div
+                style={{
+                  width: 38,
+                  height: 38,
+                  borderRadius: 11,
+                  background: 'linear-gradient(135deg, #e6a15c 0%, #b46927 100%)',
+                  color: '#070a12',
+                  display: 'grid',
+                  placeItems: 'center',
+                  boxShadow: '0 4px 14px rgba(230,161,92,0.35)',
+                  flexShrink: 0,
+                }}
+              >
+                <Radar size={20} strokeWidth={2.4} />
+              </div>
+              <div>
+                <div style={{ fontWeight: 800, fontSize: '0.95rem', letterSpacing: '0.02em' }}>Atlas Craft Pulse</div>
+                <div style={{ fontSize: '0.7rem', color: 'var(--gold-light)', fontWeight: 600 }}>Atlas OS • v3.1 · Cloud Sync</div>
+              </div>
+            </div>
+            <button
+              className="kw-mobile-close btn-ghost"
+              onClick={() => setMobileMenuOpen(false)}
+              aria-label="Close menu"
+              style={{ padding: 6 }}
             >
-              <Radar size={20} strokeWidth={2.4} />
-            </div>
-            <div>
-              <div style={{ fontWeight: 800, fontSize: '0.95rem', letterSpacing: '0.02em' }}>Atlas Craft Pulse</div>
-              <div style={{ fontSize: '0.7rem', color: 'var(--gold-light)', fontWeight: 600 }}>Atlas OS • v3.0 · No MOQ</div>
-            </div>
+              <X size={18} />
+            </button>
           </div>
 
           {/* Section 1: Prospection & Closing */}
           <div className="kw-section-label">Prospection & Closing</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-            <button className={`kw-nav-item ${activeTab === 'scanner' ? 'active' : ''}`} onClick={() => setActiveTab('scanner')}>
+            <button className={`kw-nav-item ${activeTab === 'scanner' ? 'active' : ''}`} onClick={() => handleSelectTab('scanner')}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><Radar size={16} /> Scout & Scanner</span>
               <span className="badge badge-sky" style={{ fontSize: '0.62rem', padding: '1px 6px' }}>90</span>
             </button>
-            <button className={`kw-nav-item ${activeTab === 'prospects' ? 'active' : ''}`} onClick={() => setActiveTab('prospects')}>
+            <button className={`kw-nav-item ${activeTab === 'prospects' ? 'active' : ''}`} onClick={() => handleSelectTab('prospects')}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><Users size={16} /> Suivi Prospects</span>
               <span className="badge badge-emerald" style={{ fontSize: '0.62rem', padding: '1px 6px' }}>{prospects.length}</span>
             </button>
-            <button className={`kw-nav-item ${activeTab === 'radar' ? 'active' : ''}`} onClick={() => setActiveTab('radar')}>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><Compass size={16} /> Radar Overview</span>
+            <button className={`kw-nav-item ${activeTab === 'radar' ? 'active' : ''}`} onClick={() => handleSelectTab('radar')}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><Compass size={16} /> Radar & Follow-Ups</span>
             </button>
-            <button className={`kw-nav-item ${activeTab === 'aiteam' ? 'active' : ''}`} onClick={() => setActiveTab('aiteam')}>
+            <button className={`kw-nav-item ${activeTab === 'aiteam' ? 'active' : ''}`} onClick={() => handleSelectTab('aiteam')}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><Bot size={16} /> AI Team</span>
               <span className="badge badge-gold" style={{ fontSize: '0.62rem', padding: '1px 6px' }}>24/7</span>
             </button>
@@ -487,25 +648,17 @@ export default function App() {
           {/* Section 2: Catalogue & Lookbooks */}
           <div className="kw-section-label">Catalogue & Offres</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-            <button className={`kw-nav-item ${activeTab === 'catalogue' ? 'active' : ''}`} onClick={() => setActiveTab('catalogue')}>
+            <button className={`kw-nav-item ${activeTab === 'catalogue' ? 'active' : ''}`} onClick={() => handleSelectTab('catalogue')}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><Package size={16} /> Craft Catalogue</span>
               <span className="badge badge-gold" style={{ fontSize: '0.62rem', padding: '1px 6px' }}>{catalogue.length}</span>
             </button>
-            <button className={`kw-nav-item ${activeTab === 'manage_catalogue' ? 'active' : ''}`} onClick={() => setActiveTab('manage_catalogue')}>
+            <button className={`kw-nav-item ${activeTab === 'manage_catalogue' ? 'active' : ''}`} onClick={() => handleSelectTab('manage_catalogue')}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><Edit3 size={16} /> Edit Catalogue</span>
               <span className="badge badge-sky" style={{ fontSize: '0.6rem', padding: '1px 6px' }}>+/-</span>
             </button>
-            <button className={`kw-nav-item ${activeTab === 'visitors' ? 'active' : ''}`} onClick={() => setActiveTab('visitors')}>
+            <button className={`kw-nav-item ${activeTab === 'visitors' ? 'active' : ''}`} onClick={() => handleSelectTab('visitors')}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><Eye size={16} /> Catalogue Visitors</span>
               <span className="badge badge-emerald" style={{ fontSize: '0.6rem', padding: '1px 6px' }}>{visitorCount > 0 ? visitorCount : 'LIVE'}</span>
-            </button>
-            <button
-              className="btn-secondary"
-              style={{ padding: '6px 11px', fontSize: '0.76rem', borderColor: 'rgba(16,185,129,0.45)', color: '#6ee7b7' }}
-              onClick={() => setActiveTab('visitors')}
-              title="See who visited your online catalogue website"
-            >
-              <Eye size={13} /> Visitors {visitorCount > 0 ? `(${visitorCount})` : ''}
             </button>
 
             <a
@@ -523,14 +676,14 @@ export default function App() {
           {/* Section 3: Operations & Billing */}
           <div className="kw-section-label">Opérations & Billing</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-            <button className={`kw-nav-item ${activeTab === 'billing' ? 'active' : ''}`} onClick={() => setActiveTab('billing')}>
+            <button className={`kw-nav-item ${activeTab === 'billing' ? 'active' : ''}`} onClick={() => handleSelectTab('billing')}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><FileText size={16} /> Billing / Factures</span>
               <span className="badge badge-purple" style={{ fontSize: '0.62rem', padding: '1px 6px' }}>0% TVA</span>
             </button>
-            <button className={`kw-nav-item ${activeTab === 'health' ? 'active' : ''}`} onClick={() => setActiveTab('health')}>
+            <button className={`kw-nav-item ${activeTab === 'health' ? 'active' : ''}`} onClick={() => handleSelectTab('health')}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><Activity size={16} /> Alertes & Santé</span>
             </button>
-            <button className={`kw-nav-item ${activeTab === 'guide' ? 'active' : ''}`} onClick={() => setActiveTab('guide')}>
+            <button className={`kw-nav-item ${activeTab === 'guide' ? 'active' : ''}`} onClick={() => handleSelectTab('guide')}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><BookOpen size={16} /> Guide Export</span>
             </button>
           </div>
@@ -541,7 +694,7 @@ export default function App() {
           <button
             className="btn-primary"
             style={{ width: '100%', padding: '8px 12px', fontSize: '0.8rem' }}
-            onClick={() => setActiveTab('aiteam')}
+            onClick={() => handleSelectTab('aiteam')}
           >
             <MessageSquare size={14} /> Répondre Prospect IA
           </button>
@@ -572,10 +725,20 @@ export default function App() {
       <div className="kw-main">
         {/* Top Command Bar */}
         <header className="kw-topbar no-print">
-          <div>
-            <div style={{ fontWeight: 800, fontSize: '0.98rem' }}>{tabTitles[activeTab] || 'Atlas Craft OS'}</div>
-            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-              The Marrakech Collective · Direct Artisan Wholesale & Small-Quantity Orders
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <button
+              className="kw-mobile-menu-btn btn-secondary"
+              style={{ padding: '7px 10px' }}
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              aria-label="Toggle navigation menu"
+            >
+              <Menu size={18} />
+            </button>
+            <div>
+              <div style={{ fontWeight: 800, fontSize: '0.98rem' }}>{tabTitles[activeTab] || 'Atlas Craft OS'}</div>
+              <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                The Marrakech Collective · Direct Artisan Wholesale & Small-Quantity Orders
+              </div>
             </div>
           </div>
 
@@ -657,10 +820,15 @@ export default function App() {
               {theme === 'dark' ? 'Clair' : 'Sombre'}
             </button>
 
-            <span className={`badge ${backendOnline ? 'badge-emerald' : 'badge-muted'}`}>
-              {backendOnline ? <CheckCircle2 size={12} /> : <WifiOff size={12} />}
-              {backendOnline ? 'API Live' : 'Cloud Static'}
-            </span>
+            <button
+              onClick={loadCloudSync}
+              className={`badge ${syncStatus === 'synced' ? 'badge-emerald' : syncStatus === 'syncing' ? 'badge-sky' : 'badge-muted'}`}
+              style={{ cursor: 'pointer', padding: '5px 9px' }}
+              title="CRM, Pitched Log & Invoices auto-sync between Laptop and Phone via Vercel Blob. Click to refresh."
+            >
+              <Cloud size={12} />
+              {syncStatus === 'synced' ? 'Cloud Synced' : syncStatus === 'syncing' ? 'Syncing...' : backendOnline ? 'API Live' : 'Local Mode'}
+            </button>
           </div>
         </header>
 
@@ -670,9 +838,17 @@ export default function App() {
             <RadarAnalytics
               prospects={prospects}
               catalogue={catalogue}
+              pitchedMap={pitchedMap}
+              visitorData={visitorData}
+              onOpenOutreach={(lead) => {
+                setSwarmQueue([]);
+                setSwarmIndex(0);
+                setOutreachProspect(lead);
+              }}
+              onCreateProformaFromQuote={handleCreateProformaFromQuote}
               onSelectCountry={(c) => setCountryFilter(c)}
               onSelectCategory={(cat) => setSelectedCatalogueCategory(cat)}
-              onNavigate={(tab) => setActiveTab(tab)}
+              onNavigate={(tab) => handleSelectTab(tab)}
             />
           )}
 
@@ -768,6 +944,8 @@ export default function App() {
                 setSwarmIndex(0);
                 setOutreachProspect(lead);
               }}
+              onCreateProformaFromQuote={handleCreateProformaFromQuote}
+              onRefreshParent={loadVisitorCount}
             />
           )}
 
@@ -778,6 +956,10 @@ export default function App() {
               catalogue={catalogue}
               prospects={prospects}
               artisanProfile={artisanProfile}
+              invoices={invoices}
+              setInvoices={setInvoices}
+              draftPrefill={draftInvoicePrefill}
+              onClearDraftPrefill={() => setDraftInvoicePrefill(null)}
             />
           )}
 

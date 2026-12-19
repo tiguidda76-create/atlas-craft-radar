@@ -409,16 +409,46 @@ body {
   background: #f1f5f9;
 }
 
+.kw-mobile-menu-btn,
+.kw-mobile-close,
+.kw-mobile-backdrop {
+  display: none;
+}
+
 @media (max-width: 920px) {
   .kw-shell {
     flex-direction: column;
   }
+  .kw-mobile-menu-btn,
+  .kw-mobile-close {
+    display: inline-flex;
+  }
+  .kw-mobile-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 55;
+    background: rgba(2, 6, 23, 0.72);
+    backdrop-filter: blur(4px);
+  }
   .kw-sidebar {
-    width: 100%;
-    height: auto;
-    position: relative;
-    border-right: none;
-    border-bottom: 1px solid var(--border-glass);
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: 272px;
+    max-width: 85vw;
+    height: 100vh;
+    z-index: 60;
+    transform: translateX(-105%);
+    transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    box-shadow: 12px 0 36px rgba(0, 0, 0, 0.6);
+  }
+  .kw-sidebar.mobile-open {
+    transform: translateX(0);
+  }
+  .kw-topbar {
+    padding: 10px 14px;
   }
 }
 

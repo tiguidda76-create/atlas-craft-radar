@@ -1,11 +1,18 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   FileText, Plus, Printer, Trash2, CheckCircle2, Clock, Euro,
-  Package, X, Building2
+  Package, X, Building2, Truck, Calculator
 } from 'lucide-react';
 
 const DOC_TYPES = ['Facture Proforma', 'Devis (Quote)', 'Facture Définitive'];
 const STATUSES = ['Draft', 'Sent', 'Deposit Paid', 'Paid'];
+
+const EU_SHIP_ZONES = [
+  { id: 'zone1', label: 'France / Spain / Portugal', airBase: 34, airPerKg: 5.5, roadBase: 25, roadPerKg: 2.2, daysAir: '3–5 days', daysRoad: '6–9 days' },
+  { id: 'zone2', label: 'Belgium / Netherlands / Germany / Italy', airBase: 38, airPerKg: 6.2, roadBase: 32, roadPerKg: 2.8, daysAir: '4–6 days', daysRoad: '7–11 days' },
+  { id: 'zone3', label: 'UK / Switzerland (Non-EU Customs)', airBase: 44, airPerKg: 7.0, roadBase: 42, roadPerKg: 3.4, daysAir: '4–6 days', daysRoad: '8–12 days' },
+  { id: 'zone4', label: 'Denmark / Sweden / Nordics', airBase: 46, airPerKg: 7.4, roadBase: 45, roadPerKg: 3.6, daysAir: '5–7 days', daysRoad: '9–14 days' },
+];
 
 export default function BillingStudio({
   apiBase,
@@ -13,16 +20,28 @@ export default function BillingStudio({
   catalogue,
   prospects,
   artisanProfile,
+  invoices: propInvoices,
+  setInvoices: propSetInvoices,
+  draftPrefill,
+  onClearDraftPrefill,
 }) {
-  const [invoices, setInvoices] = useState(() => {
+  const [localInvoices, setLocalInvoices] = useState(() => {
     try {
       const saved = localStorage.getItem('atlas_craft_invoices_v1');
       if (saved) return JSON.parse(saved);
     } catch {}
     return [];
   });
+  const invoices = propInvoices !== undefined ? propInvoices : localInvoices;
+  const setInvoices = propSetInvoices || setLocalInvoices;
+
   const [showBuilder, setShowBuilder] = useState(false);
   const [activeDoc, setActiveDoc] = useState(null);
+  const [shipZone, setShipZone] = useState('zone1');
+  const [shipMode, setShipMode] = useState('air'); // 'air' | 'road'
+  const [shipWeight, setShipWeight] = useState(8);
+  const [goodsValue, setGoodsValue] = useState(280);
+  const [retailMultiplier, setRetailMultiplier] = useState(2.8);
 
   const [form, setForm] = useState({
     doc_type: 'Facture Proforma',
@@ -63,6 +82,44 @@ export default function BillingStudio({
   useEffect(() => {
     loadInvoices();
   }, [backendOnline]);
+
+  useEffect(() => {
+    if (!draftPrefill) return;
+    setForm((prev) => ({
+      ...prev,
+      doc_type: 'Facture Proforma',
+      client_name: draftPrefill.client_name || prev.client_name,
+      client_country: draftPrefill.client_country || 'Europe',
+      client_address: draftPrefill.client_country || '',
+      items:
+        Array.isArray(draftPrefill.items) && draftPrefill.items.length > 0
+          ? draftPrefill.items
+          : prev.items,
+      notes: draftPrefill.notes || prev.notes,
+    }));
+    setShowBuilder(true);
+    if (onClearDraftPrefill) onClearDraftPrefill();
+  }, [draftPrefill]);
+
+  const shipCalc = useMemo(() => {
+    const z = EU_SHIP_ZONES.find((x) => x.id === shipZone) || EU_SHIP_ZONES[0];
+    const kg = Math.max(1, Number(shipWeight) || 1);
+    const goods = Math.max(0, Number(goodsValue) || 0);
+    const estShip = Math.round(
+      shipMode === 'air' ? z.airBase + kg * z.airPerKg : z.roadBase + kg * z.roadPerKg
+    );
+    const landed = goods + estShip;
+    const retailRev = Math.round(goods * (Number(retailMultiplier) || 2.8));
+    const boutiqueProfit = Math.max(0, retailRev - landed);
+    return {
+      zone: z,
+      estShip,
+      landed,
+      retailRev,
+      boutiqueProfit,
+      days: shipMode === 'air' ? z.daysAir : z.daysRoad,
+    };
+  }, [shipZone, shipMode, shipWeight, goodsValue, retailMultiplier]);
 
   const stats = useMemo(() => {
     const total = invoices.reduce((s, i) => s + (Number(i.total_amount) || 0), 0);
@@ -209,6 +266,92 @@ export default function BillingStudio({
               </div>
             );
           })}
+        </div>
+      </div>
+
+      {/* Morocco -> Europe Shipping & Boutique Margin Calculator */}
+      <div className="glass-card no-print" style={{ padding: 20 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Truck size={17} color="var(--gold)" />
+              <h3 style={{ fontSize: '1.02rem', fontWeight: 800 }}>
+                Morocco → Europe Shipping &amp; Boutique Profit Calculator
+              </h3>
+              <span className="badge badge-sky">CLOSING TOOL</span>
+            </div>
+            <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: 2 }}>
+              Instantly quote door-to-door EUR delivery from Marrakech and show buyers their retail profit margin.
+            </p>
+          </div>
+          <button
+            className="btn-secondary"
+            style={{ fontSize: '0.78rem', borderColor: 'var(--gold)', color: 'var(--gold-light)' }}
+            onClick={() => {
+              setForm((prev) => ({
+                ...prev,
+                shipping_cost: shipCalc.estShip,
+                client_country: shipCalc.zone.label.split('/')[0].trim(),
+                notes: `Direct from Marrakech Workshop · ${shipMode === 'air' ? 'DHL/FedEx Express Air' : 'Morocco–EU Road Groupage'} (${shipCalc.days}) · No MOQ.`,
+              }));
+              setShowBuilder(true);
+            }}
+          >
+            <Calculator size={14} /> Apply €{shipCalc.estShip} Shipping to New Proforma
+          </button>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10 }}>
+          <div>
+            <label style={{ fontSize: '0.72rem', color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>European Zone</label>
+            <select className="input-dark" style={{ width: '100%' }} value={shipZone} onChange={(e) => setShipZone(e.target.value)}>
+              {EU_SHIP_ZONES.map((z) => (
+                <option key={z.id} value={z.id}>{z.label}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label style={{ fontSize: '0.72rem', color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>Transport Method</label>
+            <select className="input-dark" style={{ width: '100%' }} value={shipMode} onChange={(e) => setShipMode(e.target.value)}>
+              <option value="air">DHL / FedEx Air Express</option>
+              <option value="road">Road Groupage (Best 15kg+)</option>
+            </select>
+          </div>
+          <div>
+            <label style={{ fontSize: '0.72rem', color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>Est. Box Weight (kg)</label>
+            <input type="number" min="1" max="500" className="input-dark" style={{ width: '100%' }} value={shipWeight} onChange={(e) => setShipWeight(e.target.value)} />
+          </div>
+          <div>
+            <label style={{ fontSize: '0.72rem', color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>Order Goods Value (€)</label>
+            <input type="number" min="20" className="input-dark" style={{ width: '100%' }} value={goodsValue} onChange={(e) => setGoodsValue(e.target.value)} />
+          </div>
+          <div>
+            <label style={{ fontSize: '0.72rem', color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>EU Retail Markup</label>
+            <select className="input-dark" style={{ width: '100%' }} value={retailMultiplier} onChange={(e) => setRetailMultiplier(Number(e.target.value))}>
+              <option value={2.5}>2.5× (Concept Store)</option>
+              <option value={2.8}>2.8× (Standard EU Boutique)</option>
+              <option value={3.2}>3.2× (Luxury / Interior Design)</option>
+            </select>
+          </div>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: 10, marginTop: 14 }}>
+          <div className="glass-panel" style={{ padding: 12 }}>
+            <div style={{ fontSize: '0.71rem', color: 'var(--text-muted)' }}>Est. Shipping ({shipCalc.days})</div>
+            <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#38bdf8' }}>€{shipCalc.estShip}</div>
+          </div>
+          <div className="glass-panel" style={{ padding: 12 }}>
+            <div style={{ fontSize: '0.71rem', color: 'var(--text-muted)' }}>Total Landed Cost (Buyer Pays)</div>
+            <div style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--gold-light)' }}>€{shipCalc.landed}</div>
+          </div>
+          <div className="glass-panel" style={{ padding: 12 }}>
+            <div style={{ fontSize: '0.71rem', color: 'var(--text-muted)' }}>Buyer Retail Revenue ({retailMultiplier}×)</div>
+            <div style={{ fontSize: '1.25rem', fontWeight: 800 }}>€{shipCalc.retailRev}</div>
+          </div>
+          <div className="glass-panel" style={{ padding: 12, borderColor: 'rgba(16,185,129,0.4)' }}>
+            <div style={{ fontSize: '0.71rem', color: '#6ee7b7' }}>Buyer Net Profit After Shipping</div>
+            <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#10b981' }}>+€{shipCalc.boutiqueProfit}</div>
+          </div>
         </div>
       </div>
 
