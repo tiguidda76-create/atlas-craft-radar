@@ -2,7 +2,7 @@ export default function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ detail: 'Method not allowed' });
   const { prospect_name = 'Partner', country = 'Europe', language = 'en', categories = [], selected_skus = [], custom_focus = '' } = req.body || {};
   const brand = 'The Marrakech Collective';
-  const sig = `Hassan Tiguidda — ${brand} (Marrakech, Morocco)\nOnline Catalogue (151 pieces): https://marrakech-collective-catalogue.vercel.app\nAUTO-ENTREPRENEUR : HASSAN TIGUIDDA | ICE: 1161674000043\nWhatsApp / Tel: +212 632 155 430 | Email: tiguidda76@gmail.com`;
+  const sig = `Hassan Tiguidda — ${brand} (Marrakech, Morocco)\nWhatsApp / Tel: +212 632 155 430 | Email: tiguidda76@gmail.com`;
   const cats = categories.slice(0, 3).join(', ') || 'Moroccan handmade crafts';
   const focus = custom_focus || cats;
   const skusLine = selected_skus.length ? `\nHighlighted Catalogue Refs: ${selected_skus.slice(0, 6).join(', ')}` : '';

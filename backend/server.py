@@ -1043,7 +1043,7 @@ def generate_outreach(req: OutreachGenerateRequest):
     email = env.get("ARTISAN_EMAIL", "tiguidda76@gmail.com")
     ig = env.get("ARTISAN_INSTAGRAM", "")
     ig_part = f" | IG: {ig}" if ig else ""
-    sig = f"Hassan Tiguidda — {brand} (Marrakech, Morocco)\nOnline Catalogue (151 pieces): https://marrakech-collective-catalogue.vercel.app\n{legal_name} | ICE: {env.get('ARTISAN_ICE', '1161674000043')}\nWhatsApp / Tel: {whatsapp} | Email: {email}{ig_part}"
+    sig = f"Hassan Tiguidda — {brand} (Marrakech, Morocco)\nWhatsApp / Tel: {whatsapp} | Email: {email}{ig_part}"
     cats_text = ", ".join(req.categories[:3]) if req.categories else "Moroccan handmade crafts"
     skus_line = f"\nHighlighted Catalogue Refs: {', '.join(req.selected_skus[:6])}" if req.selected_skus else ""
     focus = req.custom_focus or cats_text
