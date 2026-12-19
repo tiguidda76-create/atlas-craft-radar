@@ -38,6 +38,7 @@ export default function ProspectsCRM({
   onOpenOutreach,
   onLaunchPitchSwarm,
   onOpenMatchedCatalogue,
+  getPitchedInfo,
   apiBase,
   onRefresh,
 }) {
@@ -341,8 +342,13 @@ export default function ProspectsCRM({
               {filtered.map((lead) => (
                 <tr key={lead.id}>
                   <td style={{ minWidth: 230 }}>
-                    <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>
-                      {lead.name}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
+                      <span style={{ fontWeight: 700, fontSize: '0.9rem' }}>{lead.name}</span>
+                      {((getPitchedInfo && getPitchedInfo(lead)) || lead.stage !== 'New') && (
+                        <span className="badge badge-emerald" style={{ fontSize: '0.65rem' }}>
+                          ✓ PITCHED{getPitchedInfo && getPitchedInfo(lead)?.channel ? ` (${getPitchedInfo(lead).channel})` : ''}
+                        </span>
+                      )}
                     </div>
                     <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: 2 }}>
                       {lead.country}{lead.city ? ` · ${lead.city}` : ''}

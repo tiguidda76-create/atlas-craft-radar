@@ -62,6 +62,62 @@ export default function App() {
   const [countryFilter, setCountryFilter] = useState('All');
   const [selectedCatalogueCategory, setSelectedCatalogueCategory] = useState('All');
   const [selectedCatalogueIds, setSelectedCatalogueIds] = useState(() => new Set());
+  const [pitchedMap, setPitchedMap] = useState(() => {
+    try {
+      const saved = localStorage.getItem('atlas_pitched_places_v1');
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    return {};
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('atlas_pitched_places_v1', JSON.stringify(pitchedMap));
+    } catch {}
+  }, [pitchedMap]);
+
+  const markAsPitched = (target, channel = 'Email') => {
+    if (!target) return;
+    const entry = {
+      channel,
+      pitchedAt: new Date().toISOString(),
+      name: target.name || '',
+    };
+    const keys = [];
+    if (target.place_id) keys.push(target.place_id);
+    if (target.id) keys.push(target.id);
+    if (target.name) keys.push(`name:${String(target.name).trim().toLowerCase()}`);
+
+    setPitchedMap((prev) => {
+      const next = { ...prev };
+      keys.forEach((k) => {
+        next[k] = entry;
+      });
+      return next;
+    });
+  };
+
+  const unmarkPitched = (target) => {
+    if (!target) return;
+    setPitchedMap((prev) => {
+      const next = { ...prev };
+      if (target.place_id) delete next[target.place_id];
+      if (target.id) delete next[target.id];
+      if (target.name) delete next[`name:${String(target.name).trim().toLowerCase()}`];
+      return next;
+    });
+  };
+
+  const getPitchedInfo = (target) => {
+    if (!target) return null;
+    return (
+      (target.place_id && pitchedMap[target.place_id]) ||
+      (target.id && pitchedMap[target.id]) ||
+      (target.name && pitchedMap[`name:${String(target.name).trim().toLowerCase()}`]) ||
+      null
+    );
+  };
+
   const [outreachProspect, setOutreachProspect] = useState(null);
   const [swarmQueue, setSwarmQueue] = useState([]);
   const [swarmIndex, setSwarmIndex] = useState(0);
@@ -606,6 +662,7 @@ export default function App() {
                 setSelectedCatalogueCategory(cat);
                 setActiveTab('catalogue');
               }}
+              getPitchedInfo={getPitchedInfo}
               apiBase={API_BASE}
               onRefresh={loadBackendData}
             />
@@ -621,6 +678,9 @@ export default function App() {
               onOpenOutreach={(lead) => setOutreachProspect(lead)}
               savedPlaceIds={savedPlaceIds}
               externalScanTrigger={externalScanTrigger}
+              getPitchedInfo={getPitchedInfo}
+              onMarkPitched={markAsPitched}
+              onUnmarkPitched={unmarkPitched}
             />
           </div>
 
@@ -718,7 +778,12 @@ export default function App() {
             setSwarmQueue([]);
             setOutreachProspect(null);
           }}
-          onMarkStage={handleUpdateStage}
+          onMarkStage={(id, stage) => {
+            handleUpdateStage(id, stage);
+            markAsPitched(outreachProspect, stage);
+          }}
+          onMarkPitched={markAsPitched}
+          getPitchedInfo={getPitchedInfo}
           onUpdateProspect={handleUpdateProspect}
         />
       )}

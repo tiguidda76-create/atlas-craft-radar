@@ -62,6 +62,9 @@ export default function LivePlacesScanner({
   onOpenOutreach,
   savedPlaceIds,
   externalScanTrigger,
+  getPitchedInfo,
+  onMarkPitched,
+  onUnmarkPitched,
 }) {
   const [selectedPreset, setSelectedPreset] = useState(EU_CITY_PRESETS[0]);
   const [selectedNiche, setSelectedNiche] = useState(CRAFT_NICHES[0]);
@@ -86,6 +89,7 @@ export default function LivePlacesScanner({
     return null;
   });
   const [hideSaved, setHideSaved] = useState(true);
+  const [hidePitched, setHidePitched] = useState(false);
   const [savingId, setSavingId] = useState(null);
   const [enrichingId, setEnrichingId] = useState(null);
   const [lastQueryKey, setLastQueryKey] = useState('');
@@ -126,6 +130,10 @@ export default function LivePlacesScanner({
   // Smart Email Pitch: auto-hunts email FIRST if missing, never opens an empty Gmail!
   // On Mobile -> opens native Gmail/Mail App via mailto:. On Laptop -> opens Gmail Web Compose.
   const handleSmartEmailPitch = async (place) => {
+    const existingPitch = getPitchedInfo ? getPitchedInfo(place) : null;
+    if (existingPitch && !window.confirm(`You already pitched "${place.name}" via ${existingPitch.channel}. Pitch again?`)) {
+      return;
+    }
     let target = place;
     if (!target._email && !target._enriched && target.website) {
       const hunted = await enrichPlaceCard(target);
@@ -133,6 +141,7 @@ export default function LivePlacesScanner({
     }
     const pitch = buildQuickPitch(target);
     if (target._email) {
+      if (onMarkPitched) onMarkPitched(target, 'Gmail');
       launchSmartEmail({ to: target._email, subject: pitch.subject, body: pitch.body });
     } else if (onOpenOutreach) {
       // No public email found — open Pitch Studio showing Contact Form, IG DM & WhatsApp instead of empty Gmail!
@@ -200,9 +209,11 @@ export default function LivePlacesScanner({
     } catch {}
   };
 
-  const visibleResults = hideSaved
-    ? results.filter((p) => !savedPlaceIds.has(p.place_id))
-    : results;
+  const visibleResults = results.filter((p) => {
+    if (hideSaved && savedPlaceIds.has(p.place_id)) return false;
+    if (hidePitched && getPitchedInfo && getPitchedInfo(p)) return false;
+    return true;
+  });
 
   const isBatchMode = selectedPreset.code === 'EU' || selectedNiche.id === 'all';
 
@@ -664,7 +675,15 @@ export default function LivePlacesScanner({
                   checked={hideSaved}
                   onChange={(e) => setHideSaved(e.target.checked)}
                 />
-                Hide cards already saved to CRM
+                Hide saved
+              </label>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.78rem', color: 'var(--text-secondary)', cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={hidePitched}
+                  onChange={(e) => setHidePitched(e.target.checked)}
+                />
+                Hide pitched
               </label>
               {nextPageToken && (
                 <button className="btn-secondary" disabled={loading} onClick={() => runSearch(nextPageToken)}>
@@ -692,13 +711,57 @@ export default function LivePlacesScanner({
             >
               {visibleResults.map((place) => {
                 const isSaved = savedPlaceIds.has(place.place_id);
+                const pitchedInfo = getPitchedInfo ? getPitchedInfo(place) : null;
+                const pitchedDate = pitchedInfo?.pitchedAt
+                  ? new Date(pitchedInfo.pitchedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+                  : '';
                 return (
                   <div
                     key={place.place_id}
                     className="glass-panel"
-                    style={{ padding: 16, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 12 }}
+                    style={{
+                      padding: 16,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      justifyContent: 'space-between',
+                      gap: 12,
+                      borderColor: pitchedInfo ? 'rgba(16, 185, 129, 0.55)' : undefined,
+                      background: pitchedInfo ? 'rgba(16, 185, 129, 0.06)' : undefined,
+                    }}
                   >
                     <div>
+                      {pitchedInfo && (
+                        <div
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: 6,
+                            marginBottom: 8,
+                            padding: '5px 9px',
+                            borderRadius: 8,
+                            background: 'rgba(16, 185, 129, 0.16)',
+                            border: '1px solid rgba(16, 185, 129, 0.4)',
+                            color: '#6ee7b7',
+                            fontSize: '0.72rem',
+                            fontWeight: 700,
+                          }}
+                        >
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                            <Check size={13} /> PITCHED via {pitchedInfo.channel}{pitchedDate ? ` · ${pitchedDate}` : ''}
+                          </span>
+                          {onUnmarkPitched && (
+                            <button
+                              type="button"
+                              onClick={() => onUnmarkPitched(place)}
+                              style={{ background: 'transparent', border: 'none', color: '#a7f3d0', fontSize: '0.68rem', cursor: 'pointer', textDecoration: 'underline' }}
+                              title="Reset pitched status"
+                            >
+                              Undo
+                            </button>
+                          )}
+                        </div>
+                      )}
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
                         <h4 style={{ fontSize: '0.96rem', fontWeight: 700 }}>{place.name}</h4>
                         <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
@@ -759,7 +822,10 @@ export default function LivePlacesScanner({
                                   href={place._instagram}
                                   target="_blank"
                                   rel="noreferrer"
-                                  onClick={() => navigator.clipboard?.writeText(pitch.body)}
+                                  onClick={() => {
+                                    navigator.clipboard?.writeText(pitch.body);
+                                    if (onMarkPitched) onMarkPitched(place, 'IG DM');
+                                  }}
                                   className="badge badge-purple"
                                   style={{ fontSize: '0.68rem', textDecoration: 'none' }}
                                 >
@@ -771,7 +837,10 @@ export default function LivePlacesScanner({
                                   href={place._contactUrl}
                                   target="_blank"
                                   rel="noreferrer"
-                                  onClick={() => navigator.clipboard?.writeText(pitch.body)}
+                                  onClick={() => {
+                                    navigator.clipboard?.writeText(pitch.body);
+                                    if (onMarkPitched) onMarkPitched(place, 'Contact Form');
+                                  }}
                                   className="badge badge-sky"
                                   style={{ fontSize: '0.68rem', textDecoration: 'none' }}
                                   title="Copies pitch & opens shop contact form"
@@ -786,11 +855,18 @@ export default function LivePlacesScanner({
                               href={waHref}
                               target="_blank"
                               rel="noreferrer"
+                              onClick={(e) => {
+                                if (pitchedInfo && !window.confirm(`You already pitched "${place.name}" via ${pitchedInfo.channel}. Send WhatsApp again?`)) {
+                                  e.preventDefault();
+                                  return;
+                                }
+                                if (onMarkPitched) onMarkPitched(place, 'WhatsApp');
+                              }}
                               className="btn-secondary"
                               style={{ padding: '5px 9px', fontSize: '0.74rem', textDecoration: 'none', borderColor: 'rgba(16,185,129,0.45)', color: '#6ee7b7', flex: 1 }}
                               title={place.phone ? `WhatsApp ${place.phone}` : 'Open WhatsApp with pre-filled pitch'}
                             >
-                              <MessageSquare size={12} /> WA Pitch
+                              <MessageSquare size={12} /> {pitchedInfo ? 'WA (Sent)' : 'WA Pitch'}
                             </a>
                             <button
                               type="button"
@@ -805,7 +881,7 @@ export default function LivePlacesScanner({
                               }
                             >
                               {isHunting ? <RefreshCw size={12} className="spin" /> : <Mail size={12} />}
-                              {isHunting ? 'Hunting...' : place._email ? (mobile ? 'Gmail App ✓' : 'Gmail ✓') : 'Find & Email'}
+                              {isHunting ? 'Hunting...' : pitchedInfo ? 'Pitched ✓' : place._email ? (mobile ? 'Gmail App ✓' : 'Gmail ✓') : 'Find & Email'}
                             </button>
                             {onOpenOutreach && (
                               <button

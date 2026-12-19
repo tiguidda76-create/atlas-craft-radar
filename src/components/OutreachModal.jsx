@@ -96,6 +96,8 @@ export default function OutreachModal({
   artisanProfile,
   onClose,
   onMarkStage,
+  onMarkPitched,
+  getPitchedInfo,
   onUpdateProspect,
 }) {
   const [lang, setLang] = useState(prospect.language || 'en');
@@ -232,6 +234,11 @@ export default function OutreachModal({
               )}
             </div>
             <h3 style={{ fontSize: '1.22rem', fontWeight: 800 }}>Outreach to {prospect.name}</h3>
+            {getPitchedInfo && getPitchedInfo(prospect) && (
+              <div style={{ marginTop: 4, fontSize: '0.76rem', color: '#6ee7b7', fontWeight: 700 }}>
+                ✓ Already pitched via {getPitchedInfo(prospect).channel} — avoid duplicate unless following up!
+              </div>
+            )}
           </div>
           <button className="btn-ghost" onClick={onClose}><X size={18} /></button>
         </div>
@@ -352,6 +359,7 @@ export default function OutreachModal({
                   href={smartEmailUrl}
                   target={mobile ? undefined : '_blank'}
                   rel={mobile ? undefined : 'noreferrer'}
+                  onClick={() => onMarkPitched && onMarkPitched(prospect, 'Gmail')}
                   className="btn-secondary"
                   style={{ padding: '7px 12px', textDecoration: 'none', borderColor: 'rgba(56,189,248,0.55)', color: '#7dd3fc' }}
                   title={mobile ? `Opens native Gmail / Mail App to ${recipientEmail}` : `Opens Gmail Web Compose to ${recipientEmail}`}
@@ -361,6 +369,7 @@ export default function OutreachModal({
                 {!mobile && (
                   <a
                     href={appMailtoUrl}
+                    onClick={() => onMarkPitched && onMarkPitched(prospect, 'Email App')}
                     className="btn-ghost"
                     style={{ padding: '7px 10px', textDecoration: 'none', border: '1px solid var(--border-subtle)', fontSize: '0.75rem' }}
                     title="Open native Mail / Gmail App (mailto:)"
@@ -382,7 +391,14 @@ export default function OutreachModal({
                 {hunting ? 'Finding Email...' : 'Find Email First'}
               </button>
             )}
-            <a href={waUrl} target="_blank" rel="noreferrer" className="btn-secondary" style={{ padding: '7px 12px', textDecoration: 'none', borderColor: 'rgba(16,185,129,0.45)', color: '#6ee7b7' }}>
+            <a
+              href={waUrl}
+              target="_blank"
+              rel="noreferrer"
+              onClick={() => onMarkPitched && onMarkPitched(prospect, 'WhatsApp')}
+              className="btn-secondary"
+              style={{ padding: '7px 12px', textDecoration: 'none', borderColor: 'rgba(16,185,129,0.45)', color: '#6ee7b7' }}
+            >
               <MessageSquare size={14} /> WhatsApp
             </a>
             {instagramUrl && (
@@ -390,7 +406,10 @@ export default function OutreachModal({
                 href={instagramUrl}
                 target="_blank"
                 rel="noreferrer"
-                onClick={() => navigator.clipboard?.writeText(body)}
+                onClick={() => {
+                  navigator.clipboard?.writeText(body);
+                  onMarkPitched && onMarkPitched(prospect, 'IG DM');
+                }}
                 className="btn-secondary"
                 style={{ padding: '7px 12px', textDecoration: 'none', borderColor: 'rgba(192,132,252,0.45)', color: '#d8b4fe' }}
                 title="Copies pitch & opens their Instagram profile to DM"
@@ -403,7 +422,10 @@ export default function OutreachModal({
                 href={contactUrl}
                 target="_blank"
                 rel="noreferrer"
-                onClick={() => navigator.clipboard?.writeText(body)}
+                onClick={() => {
+                  navigator.clipboard?.writeText(body);
+                  onMarkPitched && onMarkPitched(prospect, 'Contact Form');
+                }}
                 className="btn-secondary"
                 style={{ padding: '7px 12px', textDecoration: 'none', borderColor: 'rgba(56,189,248,0.45)', color: '#7dd3fc' }}
                 title="Copies pitch & opens website Contact Form"
