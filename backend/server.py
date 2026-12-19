@@ -1881,7 +1881,7 @@ async def save_cloud_sync_state(payload: Dict[str, Any]):
         }
         async with httpx.AsyncClient(timeout=15.0) as client:
             pr = await client.put(
-                f"https://blob.vercel-storage.com/{BLOB_STATE_PATH}",
+                f"https://blob.vercel-storage.com/?pathname={BLOB_STATE_PATH}",
                 headers={
                     "Authorization": f"Bearer {token}",
                     "x-api-version": "13",

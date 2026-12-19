@@ -24,7 +24,7 @@ async function readCloudState(token) {
 }
 
 async function writeCloudState(token, payload) {
-  const resp = await fetch(`${BLOB_API}/${STATE_PATH}`, {
+  const resp = await fetch(`${BLOB_API}/?pathname=${encodeURIComponent(STATE_PATH)}`, {
     method: 'PUT',
     headers: {
       Authorization: `Bearer ${token}`,
