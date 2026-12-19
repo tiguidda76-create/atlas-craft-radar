@@ -152,10 +152,12 @@ function extractSocials(html) {
 
 function discoverCandidatePages(html, baseUrl, origin) {
   const foundLinks = [];
-  const patterns = /(contact|kontakt|contacto|contatti|mentions|legal|impressum|cgv|about|propos|wholesale|trade|pro|b2b|info|klantenservice|aviso)/i;
+  const patterns = /(contact|kontakt|contacto|contatti|mentions|legal|impressum|cgv|about|a-propos|qui-sommes|wholesale|trade|b2b|professionnel|klantenservice|aviso)/i;
+  const ignorePatterns = /(\/product|\/produit|\/collection|\/categorie|\/category|\/cart|\/panier|\/blog|\/article|\.(jpg|png|pdf|css|js))/i;
   for (const m of html.matchAll(/href=["']([^"']+)["']/gi)) {
     const href = m[1];
     if (!href || href.startsWith('mailto:') || href.startsWith('tel:') || href.startsWith('#') || href.startsWith('javascript:')) continue;
+    if (ignorePatterns.test(href)) continue;
     if (!patterns.test(href)) continue;
     try {
       const resolved = new URL(href, baseUrl).toString();
@@ -168,9 +170,9 @@ function discoverCandidatePages(html, baseUrl, origin) {
   // Prioritize contact & EU legal imprint pages (where EU law mandates publishing a real email)
   const scoreLink = (u) => {
     const l = u.toLowerCase();
-    if (l.includes('wholesale') || l.includes('b2b') || l.includes('pro')) return 1;
-    if (l.includes('contact') || l.includes('kontakt') || l.includes('contacto') || l.includes('contatti')) return 2;
-    if (l.includes('mentions') || l.includes('impressum') || l.includes('aviso') || l.includes('cgv') || l.includes('legal')) return 3;
+    if (l.includes('contact') || l.includes('kontakt') || l.includes('contacto') || l.includes('contatti')) return 1;
+    if (l.includes('mentions') || l.includes('impressum') || l.includes('aviso') || l.includes('cgv') || l.includes('legal')) return 2;
+    if (l.includes('wholesale') || l.includes('b2b') || l.includes('professionnel') || l.includes('trade')) return 3;
     return 4;
   };
   foundLinks.sort((a, b) => scoreLink(a) - scoreLink(b));

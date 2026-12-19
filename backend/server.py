@@ -1448,10 +1448,13 @@ def _extract_meta_and_links(html: str, base_url: str, origin: str) -> Dict[str, 
         wa = f"+{wa_m.group(1)}"
 
     links: List[str] = []
-    pat = re.compile(r"(contact|kontakt|contacto|contatti|mentions|legal|impressum|cgv|about|propos|wholesale|trade|pro|b2b|info|klantenservice|aviso)", re.IGNORECASE)
+    pat = re.compile(r"(contact|kontakt|contacto|contatti|mentions|legal|impressum|cgv|about|a-propos|qui-sommes|wholesale|trade|b2b|professionnel|klantenservice|aviso)", re.IGNORECASE)
+    ignore_pat = re.compile(r"(/product|/produit|/collection|/categorie|/category|/cart|/panier|/blog|/article|\.(jpg|png|pdf|css|js))", re.IGNORECASE)
     for m in re.finditer(r'href=["\']([^"\']+)["\']', html, re.IGNORECASE):
         href = m.group(1)
         if not href or href.startswith(("mailto:", "tel:", "#", "javascript:")):
+            continue
+        if ignore_pat.search(href):
             continue
         if not pat.search(href):
             continue
@@ -1461,11 +1464,11 @@ def _extract_meta_and_links(html: str, base_url: str, origin: str) -> Dict[str, 
 
     def _link_rank(u: str) -> int:
         lu = u.lower()
-        if any(k in lu for k in ("wholesale", "b2b", "/pro")):
-            return 1
         if any(k in lu for k in ("contact", "kontakt", "contacto", "contatti")):
-            return 2
+            return 1
         if any(k in lu for k in ("mentions", "impressum", "aviso", "cgv", "legal")):
+            return 2
+        if any(k in lu for k in ("wholesale", "b2b", "professionnel", "trade")):
             return 3
         return 4
 
