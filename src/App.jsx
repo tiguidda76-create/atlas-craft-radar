@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Radar, Users, Package, Compass, Settings, Sparkles, CheckCircle2, WifiOff,
-  Bot, FileText, Activity, BookOpen, Sun, Moon, MessageSquare, Copy, Check, ExternalLink, Edit3
+  Bot, FileText, Activity, BookOpen, Sun, Moon, MessageSquare, Copy, Check, ExternalLink, Edit3, Eye
 } from 'lucide-react';
 import SEED_PROSPECTS from './data/seed_prospects.json';
 import SEED_CATALOGUE from './data/catalogue.json';
@@ -10,6 +10,7 @@ import ProspectsCRM from './components/ProspectsCRM.jsx';
 import LivePlacesScanner from './components/LivePlacesScanner.jsx';
 import CatalogueStudio from './components/CatalogueStudio.jsx';
 import CatalogueManager from './components/CatalogueManager.jsx';
+import CatalogueVisitors from './components/CatalogueVisitors.jsx';
 import AiTeamHub from './components/AiTeamHub.jsx';
 import BillingStudio from './components/BillingStudio.jsx';
 import OperationsGuide from './components/OperationsGuide.jsx';
@@ -124,6 +125,21 @@ export default function App() {
   const [showSettings, setShowSettings] = useState(false);
   const [showCopilot, setShowCopilot] = useState(false);
   const [externalScanTrigger, setExternalScanTrigger] = useState(null);
+  const [visitorCount, setVisitorCount] = useState(0);
+
+  const loadVisitorCount = async () => {
+    try {
+      const r = await fetch(`${API_BASE}/api/visitors`);
+      if (r.ok) {
+        const j = await r.json();
+        setVisitorCount(j?.summary?.total_events || 0);
+      }
+    } catch {}
+  };
+
+  useEffect(() => {
+    loadVisitorCount();
+  }, []);
 
   const loadBackendData = async () => {
     try {
@@ -414,6 +430,7 @@ export default function App() {
     aiteam: 'AI Team (24/7) — Hermes, Curator & Export Agents',
     catalogue: 'The Marrakech Collective — Categorized Crafts',
     manage_catalogue: 'Manage Catalogue — Add, Edit & Remove Articles',
+    visitors: 'Catalogue Visitors — Live Buyer Intent & GeoIP Radar',
     billing: 'Billing & Facturation — Auto-Entrepreneur Hassan Tiguidda',
     health: 'Alertes, Santé API & Daily Queue',
     guide: 'Guide Export Maroc → Europe & Scripts B2B',
@@ -478,6 +495,19 @@ export default function App() {
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><Edit3 size={16} /> Edit Catalogue</span>
               <span className="badge badge-sky" style={{ fontSize: '0.6rem', padding: '1px 6px' }}>+/-</span>
             </button>
+            <button className={`kw-nav-item ${activeTab === 'visitors' ? 'active' : ''}`} onClick={() => setActiveTab('visitors')}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><Eye size={16} /> Catalogue Visitors</span>
+              <span className="badge badge-emerald" style={{ fontSize: '0.6rem', padding: '1px 6px' }}>{visitorCount > 0 ? visitorCount : 'LIVE'}</span>
+            </button>
+            <button
+              className="btn-secondary"
+              style={{ padding: '6px 11px', fontSize: '0.76rem', borderColor: 'rgba(16,185,129,0.45)', color: '#6ee7b7' }}
+              onClick={() => setActiveTab('visitors')}
+              title="See who visited your online catalogue website"
+            >
+              <Eye size={13} /> Visitors {visitorCount > 0 ? `(${visitorCount})` : ''}
+            </button>
+
             <a
               href="https://marrakech-collective-catalogue.vercel.app"
               target="_blank"
@@ -589,6 +619,15 @@ export default function App() {
                 <Sparkles size={12} /> Lookbook: {selectedCatalogueIds.size}
               </button>
             )}
+
+            <button
+              className="btn-secondary"
+              style={{ padding: '6px 11px', fontSize: '0.76rem', borderColor: 'rgba(16,185,129,0.45)', color: '#6ee7b7' }}
+              onClick={() => setActiveTab('visitors')}
+              title="See who visited your online catalogue website"
+            >
+              <Eye size={13} /> Visitors {visitorCount > 0 ? `(${visitorCount})` : ''}
+            </button>
 
             <a
               href="https://marrakech-collective-catalogue.vercel.app"
@@ -718,6 +757,17 @@ export default function App() {
               onDeleteArticle={handleDeleteCatalogueItem}
               onResetCatalogue={handleResetCatalogue}
               backendOnline={backendOnline}
+            />
+          )}
+
+          {activeTab === 'visitors' && (
+            <CatalogueVisitors
+              apiBase={API_BASE}
+              onOpenOutreach={(lead) => {
+                setSwarmQueue([]);
+                setSwarmIndex(0);
+                setOutreachProspect(lead);
+              }}
             />
           )}
 

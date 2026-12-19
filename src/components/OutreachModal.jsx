@@ -34,30 +34,33 @@ function buildAnglePitch(prospect, lang, angle, selectedItems, artisanProfile, s
       ? `\nSelected Pieces: ${selectedItems.slice(0, 5).map((i) => `${i.card_number} (${i.title_en})`).join(', ')}`
       : '';
 
+  const trackedCatalogueUrl = prospect?.name
+    ? `${CATALOGUE_URL}/?ref=${encodeURIComponent(prospect.name)}`
+    : CATALOGUE_URL;
   const sig = `Hassan Tiguidda — ${brand} (Marrakech, Morocco)\nWhatsApp / Tel: ${wa} | Email: ${em}`;
 
   if (lang === 'fr') {
     if (angle === 'followup') {
       return {
         subject: `Re: Artisan à Marrakech – ${brand}`,
-        body: `Bonjour l'équipe de ${prospect.name},\n\nJe me permets une courte relance au sujet de notre collection artisanale de Marrakech (sans aucun minimum de commande et expédition directe vers ${prospect.country}).\n\nVous pouvez découvrir notre catalogue ici : ${CATALOGUE_URL}\n\nSouhaitez-vous que je vous envoie une sélection de 5 best-sellers avec tarifs EUR ?\n\nBien cordialement,\n${sig}`,
+        body: `Bonjour l'équipe de ${prospect.name},\n\nJe me permets une courte relance au sujet de notre collection artisanale de Marrakech (sans aucun minimum de commande et expédition directe vers ${prospect.country}).\n\nVous pouvez découvrir notre catalogue ici : ${trackedCatalogueUrl}\n\nSouhaitez-vous que je vous envoie une sélection de 5 best-sellers avec tarifs EUR ?\n\nBien cordialement,\n${sig}`,
       };
     }
     if (angle === 'wholesale') {
       return {
         subject: `Tarifs Grossiste Marrakech – ${brand}`,
-        body: `Bonjour l'équipe de ${prospect.name},\n\nNous suivons votre activité autour de ${cats}${hook} et souhaitons vous proposer un approvisionnement direct depuis notre atelier à Marrakech sans intermédiaires.\n\n• Prix direct atelier en EUR (€) permettant une marge boutique x2.5 à x3\n• Remises dégressives grossistes dès 20+ pièces (ou petits lots test sans minimum)\n• Expédition groupage / DHL porte-à-porte vers ${prospect.country}${skuNote}\n\nCatalogue : ${CATALOGUE_URL}\n\nSeriez-vous ouverts à recevoir notre grille grossiste ?\n\nBien cordialement,\n${sig}`,
+        body: `Bonjour l'équipe de ${prospect.name},\n\nNous suivons votre activité autour de ${cats}${hook} et souhaitons vous proposer un approvisionnement direct depuis notre atelier à Marrakech sans intermédiaires.\n\n• Prix direct atelier en EUR (€) permettant une marge boutique x2.5 à x3\n• Remises dégressives grossistes dès 20+ pièces (ou petits lots test sans minimum)\n• Expédition groupage / DHL porte-à-porte vers ${prospect.country}${skuNote}\n\nCatalogue : ${trackedCatalogueUrl}\n\nSeriez-vous ouverts à recevoir notre grille grossiste ?\n\nBien cordialement,\n${sig}`,
       };
     }
     if (angle === 'bespoke') {
       return {
         subject: `Créations Sur-Mesure Marrakech – ${brand}`,
-        body: `Bonjour l'équipe de ${prospect.name},\n\nVotre univers autour de ${cats}${hook} correspond parfaitement au savoir-faire de notre atelier à Marrakech.\n\nNous réalisons des pièces uniques et séries exclusives sur-mesure (luminaires en doum, plateaux bois & zellige, miroirs raphia, vannerie, mobilier beldi) à vos dimensions et coloris — sans minimum de commande (No MOQ).${skuNote}\n\nDécouvrez nos pièces ici : ${CATALOGUE_URL}\n\nPouvons-nous échanger sur votre prochaine collection ?\n\nBien cordialement,\n${sig}`,
+        body: `Bonjour l'équipe de ${prospect.name},\n\nVotre univers autour de ${cats}${hook} correspond parfaitement au savoir-faire de notre atelier à Marrakech.\n\nNous réalisons des pièces uniques et séries exclusives sur-mesure (luminaires en doum, plateaux bois & zellige, miroirs raphia, vannerie, mobilier beldi) à vos dimensions et coloris — sans minimum de commande (No MOQ).${skuNote}\n\nDécouvrez nos pièces ici : ${trackedCatalogueUrl}\n\nPouvons-nous échanger sur votre prochaine collection ?\n\nBien cordialement,\n${sig}`,
       };
     }
     return {
       subject: `Artisan à Marrakech – ${brand}`,
-      body: `Bonjour l'équipe de ${prospect.name},\n\nNous admirons beaucoup votre sélection autour de : ${cats}${hook}.\n\nBasés directement à Marrakech (${brand}), nous façonnons de l'artisanat marocain authentique fait main (luminaires en fibre naturelle, plateaux bois & zellige, vannerie & cabas, mobilier beldi, miroirs, céramique).\n\n• Aucun minimum de commande (No MOQ) : testez librement quelques pièces ou commandez en gros\n• Tarifs directs atelier en EUR (€) & livraison porte-à-porte vers ${prospect.country}${skuNote}\n\nCatalogue : ${CATALOGUE_URL}\n\nSouhaitez-vous recevoir un devis échantillons ?\n\nBien cordialement,\n${sig}`,
+      body: `Bonjour l'équipe de ${prospect.name},\n\nNous admirons beaucoup votre sélection autour de : ${cats}${hook}.\n\nBasés directement à Marrakech (${brand}), nous façonnons de l'artisanat marocain authentique fait main (luminaires en fibre naturelle, plateaux bois & zellige, vannerie & cabas, mobilier beldi, miroirs, céramique).\n\n• Aucun minimum de commande (No MOQ) : testez librement quelques pièces ou commandez en gros\n• Tarifs directs atelier en EUR (€) & livraison porte-à-porte vers ${prospect.country}${skuNote}\n\nCatalogue : ${trackedCatalogueUrl}\n\nSouhaitez-vous recevoir un devis échantillons ?\n\nBien cordialement,\n${sig}`,
     };
   }
 
@@ -65,24 +68,24 @@ function buildAnglePitch(prospect, lang, angle, selectedItems, artisanProfile, s
   if (angle === 'followup') {
     return {
       subject: `Re: Direct from Marrakech – ${brand}`,
-      body: `Hello ${prospect.name} Team,\n\nQuick bump on my note below—we craft Moroccan homeware directly in Marrakech with No Minimum Order Quantity (No MOQ) and fast EUR shipping to ${prospect.country}.\n\nBrowse our catalogue here: ${CATALOGUE_URL}\n\nHappy to send a tailored 5-piece sample quote if helpful!\n\nWarm regards,\n${sig}`,
+      body: `Hello ${prospect.name} Team,\n\nQuick bump on my note below—we craft Moroccan homeware directly in Marrakech with No Minimum Order Quantity (No MOQ) and fast EUR shipping to ${prospect.country}.\n\nBrowse our catalogue here: ${trackedCatalogueUrl}\n\nHappy to send a tailored 5-piece sample quote if helpful!\n\nWarm regards,\n${sig}`,
     };
   }
   if (angle === 'wholesale') {
     return {
       subject: `Wholesale Direct from Marrakech – ${brand}`,
-      body: `Hello ${prospect.name} Team,\n\nWe love your work in ${cats}${hook} and would love to become a direct Marrakech workshop partner for ${prospect.name}.\n\n• Direct workshop EUR pricing (strong 2.5x–3x European retail margins)\n• Volume discounts for wholesale bulk OR zero minimum (No MOQ) for trial batches\n• Reliable door-to-door shipping to ${prospect.country}${skuNote}\n\nExplore our catalogue here: ${CATALOGUE_URL}\n\nWould you like our tiered wholesale sheet?\n\nWarm regards,\n${sig}`,
+      body: `Hello ${prospect.name} Team,\n\nWe love your work in ${cats}${hook} and would love to become a direct Marrakech workshop partner for ${prospect.name}.\n\n• Direct workshop EUR pricing (strong 2.5x–3x European retail margins)\n• Volume discounts for wholesale bulk OR zero minimum (No MOQ) for trial batches\n• Reliable door-to-door shipping to ${prospect.country}${skuNote}\n\nExplore our catalogue here: ${trackedCatalogueUrl}\n\nWould you like our tiered wholesale sheet?\n\nWarm regards,\n${sig}`,
     };
   }
   if (angle === 'bespoke') {
     return {
       subject: `Custom Marrakech Craftsmanship – ${brand}`,
-      body: `Hello ${prospect.name} Team,\n\nYour aesthetic around ${cats}${hook} aligns beautifully with our Marrakech artisan studio.\n\nWe produce custom-colored and bespoke-sized Moroccan pieces (doum lighting, zellige & wood trays, raffia mirrors, palm baskets, beldi furniture) with No Minimum Order Quantity (No MOQ) so you can launch exclusive capsule pieces easily.${skuNote}\n\nView our collection here: ${CATALOGUE_URL}\n\nWould you be open to a quick WhatsApp or email chat?\n\nWarm regards,\n${sig}`,
+      body: `Hello ${prospect.name} Team,\n\nYour aesthetic around ${cats}${hook} aligns beautifully with our Marrakech artisan studio.\n\nWe produce custom-colored and bespoke-sized Moroccan pieces (doum lighting, zellige & wood trays, raffia mirrors, palm baskets, beldi furniture) with No Minimum Order Quantity (No MOQ) so you can launch exclusive capsule pieces easily.${skuNote}\n\nView our collection here: ${trackedCatalogueUrl}\n\nWould you be open to a quick WhatsApp or email chat?\n\nWarm regards,\n${sig}`,
     };
   }
   return {
     subject: `Direct from Marrakech – ${brand}`,
-    body: `Hello ${prospect.name} Team,\n\nWe admire the curated collection at ${prospect.name}, especially your focus on ${cats}${hook}.\n\nWe are independent artisans based directly in Marrakech (${brand}), crafting authentic Moroccan homeware (natural fiber lighting, wooden & zellige trays, woven baskets, beldi furniture, mirrors & ceramics).\n\n• No Minimum Order Quantity (No MOQ) — test small trial batches or scale to bulk wholesale\n• Direct Marrakech workshop pricing in EUR (€) with door-to-door shipping to ${prospect.country}${skuNote}\n\nBrowse our catalogue: ${CATALOGUE_URL}\n\nWould you like a quick sample quote?\n\nWarm regards,\n${sig}`,
+    body: `Hello ${prospect.name} Team,\n\nWe admire the curated collection at ${prospect.name}, especially your focus on ${cats}${hook}.\n\nWe are independent artisans based directly in Marrakech (${brand}), crafting authentic Moroccan homeware (natural fiber lighting, wooden & zellige trays, woven baskets, beldi furniture, mirrors & ceramics).\n\n• No Minimum Order Quantity (No MOQ) — test small trial batches or scale to bulk wholesale\n• Direct Marrakech workshop pricing in EUR (€) with door-to-door shipping to ${prospect.country}${skuNote}\n\nBrowse our catalogue: ${trackedCatalogueUrl}\n\nWould you like a quick sample quote?\n\nWarm regards,\n${sig}`,
   };
 }
 

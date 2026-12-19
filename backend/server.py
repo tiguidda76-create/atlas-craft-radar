@@ -59,6 +59,7 @@ def load_env_file() -> Dict[str, str]:
         "ARTISAN_INSTAGRAM",
         "ARTISAN_RIB",
         "ARTISAN_SWIFT",
+        "BLOB_READ_WRITE_TOKEN",
     ]:
         if os.environ.get(key):
             env_map[key] = os.environ[key]
@@ -1731,6 +1732,89 @@ def copilot_chat(req: CopilotChatRequest):
             f"Tell me what to run anytime (e.g. *\"Scan Berlin ceramics\"*, *\"Show lighting pieces\"*, *\"Launch pitch swarm France\"*)."
         ),
         "actions": actions,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Public Catalogue Visitor Intelligence (Reads shared Vercel Blob store)
+# ---------------------------------------------------------------------------
+
+@app.get("/api/visitors")
+async def get_catalogue_visitors():
+    token = load_env_file().get("BLOB_READ_WRITE_TOKEN", "").strip()
+    if not token:
+        return {
+            "configured": False,
+            "summary": {"total_events": 0, "unique_visitors": 0, "named_boutiques": 0, "hot_intent_clicks": 0, "by_country": [], "hot_leads": []},
+            "events": [],
+        }
+
+    events: List[Dict[str, Any]] = []
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            lr = await client.get(
+                "https://blob.vercel-storage.com?prefix=visitors.json&limit=5",
+                headers={"Authorization": f"Bearer {token}", "x-api-version": "7"},
+            )
+            if lr.status_code == 200:
+                blobs = lr.json().get("blobs", [])
+                match = next((b for b in blobs if b.get("pathname") == "visitors.json"), blobs[0] if blobs else None)
+                if match and match.get("url"):
+                    dr = await client.get(match["url"], headers={"Authorization": f"Bearer {token}"})
+                    if dr.status_code == 200:
+                        data = dr.json()
+                        if isinstance(data, list):
+                            events = data
+    except Exception:
+        pass
+
+    unique_ids = set()
+    by_country: Dict[str, int] = {}
+    named_map: Dict[str, Dict[str, Any]] = {}
+    hot_intent = 0
+
+    for ev in events:
+        uid = ev.get("visitor_id") or ev.get("visitor_ref") or f"{ev.get('city','')}-{ev.get('country','')}-{ev.get('device','')}"
+        unique_ids.add(uid)
+        ctry = ev.get("country") or "Unknown"
+        by_country[ctry] = by_country.get(ctry, 0) + 1
+        is_hot = ev.get("event") in ("add_to_quote", "whatsapp_click", "email_click")
+        if is_hot:
+            hot_intent += 1
+
+        vref = ev.get("visitor_ref") or ""
+        label = vref or (f"Guest ({ev.get('city')}, {ev.get('country')})" if ev.get("city") else f"Guest ({ctry})")
+        if label not in named_map:
+            named_map[label] = {
+                "name": label,
+                "is_named_boutique": bool(vref),
+                "city": ev.get("city", ""),
+                "country": ev.get("country", ""),
+                "device": ev.get("device", ""),
+                "visits": 0,
+                "hot_actions": 0,
+                "last_seen": ev.get("timestamp", ""),
+                "items_viewed": [],
+            }
+        named_map[label]["visits"] += 1
+        if is_hot:
+            named_map[label]["hot_actions"] += 1
+        det = ev.get("detail") or ""
+        if det and det not in named_map[label]["items_viewed"] and len(named_map[label]["items_viewed"]) < 5:
+            named_map[label]["items_viewed"].append(det)
+
+    hot_leads = sorted(named_map.values(), key=lambda x: -(x["hot_actions"] * 5 + x["visits"]))[:15]
+    return {
+        "configured": True,
+        "summary": {
+            "total_events": len(events),
+            "unique_visitors": len(unique_ids),
+            "named_boutiques": sum(1 for x in named_map.values() if x["is_named_boutique"]),
+            "hot_intent_clicks": hot_intent,
+            "by_country": [{"name": k, "count": v} for k, v in sorted(by_country.items(), key=lambda x: -x[1])],
+            "hot_leads": hot_leads,
+        },
+        "events": events,
     }
 
 

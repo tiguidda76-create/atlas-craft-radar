@@ -387,6 +387,7 @@ export default function LivePlacesScanner({
     const lang = place._lang || selectedPreset.lang || 'en';
     const country = place._country || (selectedPreset.country === 'Europe' ? 'Europe' : selectedPreset.country);
     const cats = (place.suggested_categories || ['Moroccan handmade crafts']).slice(0, 3).join(', ');
+    const catUrl = `https://marrakech-collective-catalogue.vercel.app/?ref=${encodeURIComponent(place.name || 'Boutique')}`;
     const sig =
       'Hassan Tiguidda — The Marrakech Collective (Marrakech, Morocco)\n' +
       'WhatsApp / Tel: +212 632 155 430 | Email: tiguidda76@gmail.com';
@@ -398,7 +399,7 @@ export default function LivePlacesScanner({
           `Bonjour l'équipe de ${place.name},\n\n` +
           `Nous apprécions beaucoup votre sélection (${cats}).\n\n` +
           `Basés à Marrakech (The Marrakech Collective), nous fabriquons en direct de l'artisanat marocain fait main — sans aucun minimum de commande (No MOQ), avec tarifs atelier en EUR et livraison porte-à-porte vers ${country}.\n\n` +
-          `Catalogue : https://marrakech-collective-catalogue.vercel.app\n\n` +
+          `Catalogue : ${catUrl}\n\n` +
           `Bien cordialement,\n${sig}`,
       };
     }
@@ -408,7 +409,7 @@ export default function LivePlacesScanner({
         `Hello ${place.name} Team,\n\n` +
         `We admire your curated selection (${cats}).\n\n` +
         `We are independent artisans in Marrakech (The Marrakech Collective), crafting authentic handmade Moroccan decor with No Minimum Order Quantity (No MOQ), direct EUR workshop pricing, and door-to-door shipping to ${country}.\n\n` +
-        `Catalogue: https://marrakech-collective-catalogue.vercel.app\n\n` +
+        `Catalogue: ${catUrl}\n\n` +
         `Warm regards,\n${sig}`,
     };
   };
