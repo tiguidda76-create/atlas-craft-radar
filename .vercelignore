@@ -1,2 +1,6 @@
 backend/
 START.bat
+*.bat
+*.db
+.env
+.env.local
