@@ -78,6 +78,9 @@ export default async function handler(req, res) {
         prospects: Array.isArray(body.prospects) ? body.prospects : existing.prospects || [],
         pitchedMap: mergedPitched,
         invoices: Array.isArray(body.invoices) ? body.invoices : existing.invoices || [],
+        scannerState: body.scannerState !== undefined ? body.scannerState : existing.scannerState || null,
+        swarmMission: body.swarmMission !== undefined ? body.swarmMission : existing.swarmMission || null,
+        swarmHistory: Array.isArray(body.swarmHistory) ? body.swarmHistory.slice(0, 8) : existing.swarmHistory || [],
         updatedAt: new Date().toISOString(),
       };
 

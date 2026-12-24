@@ -1877,6 +1877,9 @@ async def save_cloud_sync_state(payload: Dict[str, Any]):
             "prospects": payload["prospects"] if isinstance(payload.get("prospects"), list) else existing.get("prospects", []),
             "pitchedMap": merged_pitched,
             "invoices": payload["invoices"] if isinstance(payload.get("invoices"), list) else existing.get("invoices", []),
+            "scannerState": payload["scannerState"] if "scannerState" in payload else existing.get("scannerState"),
+            "swarmMission": payload["swarmMission"] if "swarmMission" in payload else existing.get("swarmMission"),
+            "swarmHistory": payload["swarmHistory"][:8] if isinstance(payload.get("swarmHistory"), list) else existing.get("swarmHistory", []),
             "updatedAt": datetime.utcnow().isoformat() + "Z",
         }
         async with httpx.AsyncClient(timeout=15.0) as client:

@@ -58,9 +58,15 @@ export default function SwarmOrchestrator({
   visitorData,
   googlePlacesConfigured,
   savedPlaceIds,
+  isKnownInCrm,
+  mission: propMission,
+  setMission: propSetMission,
+  missionHistory: propMissionHistory,
+  setMissionHistory: propSetMissionHistory,
   getPitchedInfo,
   onMarkPitched,
   onAddProspect,
+  onBatchSendToCrm,
   onUpdateProspect,
   onOpenOutreach,
   onLaunchPitchSwarm,
@@ -74,6 +80,7 @@ export default function SwarmOrchestrator({
   const [maxLeads, setMaxLeads] = useState(6);
   const [defaultAngle, setDefaultAngle] = useState('no_moq'); // 'no_moq' | 'discovery_box' | 'warm_followup'
   const [running, setRunning] = useState(false);
+  const [batchSending, setBatchSending] = useState(false);
   const [toast, setToast] = useState('');
   const [copiedId, setCopiedId] = useState('');
   const [enrichingId, setEnrichingId] = useState('');
@@ -82,34 +89,12 @@ export default function SwarmOrchestrator({
   const abortRef = useRef(false);
   const mobile = isMobileDevice();
 
-  const [mission, setMission] = useState(() => {
-    try {
-      const saved = sessionStorage.getItem(SWARM_SESSION_KEY);
-      if (saved) return JSON.parse(saved);
-    } catch {}
-    return null;
-  });
-
-  const [missionHistory, setMissionHistory] = useState(() => {
-    try {
-      const saved = localStorage.getItem(SWARM_HISTORY_KEY);
-      if (saved) return JSON.parse(saved);
-    } catch {}
-    return [];
-  });
-
-  useEffect(() => {
-    if (!mission) return;
-    try {
-      sessionStorage.setItem(SWARM_SESSION_KEY, JSON.stringify(mission));
-    } catch {}
-  }, [mission]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(SWARM_HISTORY_KEY, JSON.stringify(missionHistory.slice(0, 10)));
-    } catch {}
-  }, [missionHistory]);
+  const [localMission, setLocalMission] = useState(null);
+  const [localHistory, setLocalHistory] = useState([]);
+  const mission = propMission !== undefined ? propMission : localMission;
+  const setMission = propSetMission || setLocalMission;
+  const missionHistory = propMissionHistory !== undefined ? propMissionHistory : localHistory;
+  const setMissionHistory = propSetMissionHistory || setLocalHistory;
 
   const showToast = (msg) => {
     setToast(msg);
@@ -318,7 +303,7 @@ export default function SwarmOrchestrator({
               chainsFiltered++;
               continue;
             }
-            if (getPitchedInfo && getPitchedInfo(p)) {
+            if ((getPitchedInfo && getPitchedInfo(p)) || (isKnownInCrm && isKnownInCrm(p))) {
               pitchedSkipped++;
               continue;
             }
@@ -909,9 +894,106 @@ export default function SwarmOrchestrator({
         </div>
       )}
 
-      {/* ═══ CARTES PROSPECTS VÉRIFIÉES (CLONED 1:1 FROM RADAR PULSE) ═══ */}
-      {mission?.leads?.length > 0 && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(365px, 1fr))', gap: 16 }}>
+      {/* ═══ BARRE BATCH : RÉSULTATS FIXÉS PC ↔ MOBILE + TOUT PITCHED → CRM ═══ */}
+      {mission?.leads?.length > 0 && (() => {
+        const pitchedLeads = mission.leads.filter((l) => Boolean(getPitchedInfo && getPitchedInfo(l)));
+        const handleSendPitchedOnly = async () => {
+          if (!onBatchSendToCrm || pitchedLeads.length === 0) return;
+          setBatchSending(true);
+          try {
+            const count = await onBatchSendToCrm(pitchedLeads, 'Swarm Pitched');
+            const pitchedIds = new Set(pitchedLeads.map((l) => l.id));
+            setMission((prev) =>
+              prev ? { ...prev, leads: prev.leads.filter((l) => !pitchedIds.has(l.id)) } : prev
+            );
+            showToast(`✅ ${count} prospect(s) pitché(s) envoyés au CRM Cloud ! Ils n'apparaîtront plus dans les prochains scouts.`);
+          } finally {
+            setBatchSending(false);
+          }
+        };
+
+        const handleMarkAllPitchedToCrm = async () => {
+          if (!onBatchSendToCrm || mission.leads.length === 0) return;
+          if (
+            !window.confirm(
+              `Marquer les ${mission.leads.length} prospects affichés comme PITCHED et les envoyer tous dans votre CRM Cloud (pour ne plus jamais les revoir dans les scouts) ?`
+            )
+          ) {
+            return;
+          }
+          setBatchSending(true);
+          try {
+            const count = await onBatchSendToCrm(mission.leads, 'All Pitched');
+            setMission((prev) => (prev ? { ...prev, leads: [] } : prev));
+            showToast(`🏁 Terminé ! ${count} prospects envoyés au CRM Cloud et exclus définitivement des prochains scouts.`);
+          } finally {
+            setBatchSending(false);
+          }
+        };
+
+        return (
+          <>
+            <div
+              className="glass-card"
+              style={{
+                padding: '12px 16px',
+                borderColor: 'rgba(16,185,129,0.45)',
+                background: 'linear-gradient(135deg, rgba(16,185,129,0.1), rgba(15,23,42,0.92))',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: 10,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <span className="badge badge-sky">☁️ FIXÉ PC ↔ MOBILE (0 QUOTA PERDU)</span>
+                <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#e2e8f0' }}>
+                  {mission.leads.length} fiche(s) actives · <strong style={{ color: '#34d399' }}>{pitchedLeads.length} pitché(s)</strong>
+                </span>
+              </div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {pitchedLeads.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={batchSending}
+                    onClick={handleSendPitchedOnly}
+                    style={{
+                      padding: '8px 14px',
+                      borderRadius: 9,
+                      border: '1px solid #10b981',
+                      background: 'rgba(16,185,129,0.2)',
+                      color: '#6ee7b7',
+                      fontWeight: 800,
+                      fontSize: '0.78rem',
+                      cursor: batchSending ? 'wait' : 'pointer',
+                    }}
+                  >
+                    ✅ Envoyer les Pitchés au CRM ({pitchedLeads.length})
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={batchSending}
+                  onClick={handleMarkAllPitchedToCrm}
+                  style={{
+                    padding: '8px 15px',
+                    borderRadius: 9,
+                    border: 'none',
+                    background: 'linear-gradient(135deg, #10b981, #059669)',
+                    color: '#042f2e',
+                    fontWeight: 900,
+                    fontSize: '0.78rem',
+                    cursor: batchSending ? 'wait' : 'pointer',
+                  }}
+                >
+                  {batchSending ? '⏳ Envoi CRM...' : `🏁 All Pitched → CRM (${mission.leads.length})`}
+                </button>
+              </div>
+            </div>
+
+            {/* ═══ CARTES PROSPECTS VÉRIFIÉES (CLONED 1:1 FROM RADAR PULSE) ═══ */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(365px, 1fr))', gap: 16 }}>
           {mission.leads.map((lead) => {
             const conv = lead.closingScore || calculateClosingScore(lead);
             const phoneInfo = lead.phoneInfo || classifyPhone(lead.phone);
@@ -1348,7 +1430,9 @@ export default function SwarmOrchestrator({
             );
           })}
         </div>
-      )}
+          </>
+        );
+      })()}
 
       {/* ═══ HISTORIQUE RÉCENT DES MISSIONS (CLICK TO RELOAD — 0 QUOTA) ═══ */}
       {missionHistory.length > 0 && (

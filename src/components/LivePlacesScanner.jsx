@@ -60,8 +60,12 @@ export default function LivePlacesScanner({
   googlePlacesConfigured,
   onOpenSettings,
   onSaveProspect,
+  onBatchSendToCrm,
   onOpenOutreach,
   savedPlaceIds,
+  isKnownInCrm,
+  scannerState,
+  setScannerState,
   externalScanTrigger,
   getPitchedInfo,
   onMarkPitched,
@@ -71,24 +75,35 @@ export default function LivePlacesScanner({
   const [selectedNiche, setSelectedNiche] = useState(CRAFT_NICHES[0]);
   const [query, setQuery] = useState(buildPresetQuery(EU_CITY_PRESETS[0], CRAFT_NICHES[0]));
   const [loading, setLoading] = useState(false);
+  const [batchSending, setBatchSending] = useState(false);
+  const [batchToast, setBatchToast] = useState('');
   const [error, setError] = useState(null);
-  const [results, setResults] = useState(() => {
-    try {
-      const raw = sessionStorage.getItem(SESSION_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed.results)) return parsed.results;
-      }
-    } catch {}
-    return [];
-  });
-  const [nextPageToken, setNextPageToken] = useState(() => {
-    try {
-      const raw = sessionStorage.getItem(SESSION_STORAGE_KEY);
-      if (raw) return JSON.parse(raw).nextPageToken || null;
-    } catch {}
-    return null;
-  });
+
+  const results = Array.isArray(scannerState?.results) ? scannerState.results : [];
+  const nextPageToken = scannerState?.nextPageToken || null;
+
+  const setResults = (updater) => {
+    if (!setScannerState) return;
+    setScannerState((prev) => {
+      const curList = Array.isArray(prev?.results) ? prev.results : [];
+      const nextList = typeof updater === 'function' ? updater(curList) : updater;
+      return {
+        ...(prev || {}),
+        results: Array.isArray(nextList) ? nextList : [],
+        updatedAt: new Date().toISOString(),
+      };
+    });
+  };
+
+  const setNextPageToken = (token) => {
+    if (!setScannerState) return;
+    setScannerState((prev) => ({
+      ...(prev || { results: [] }),
+      nextPageToken: token || null,
+      updatedAt: new Date().toISOString(),
+    }));
+  };
+
   const [hideSaved, setHideSaved] = useState(true);
   const [hidePitched, setHidePitched] = useState(false);
   const [savingId, setSavingId] = useState(null);
@@ -187,16 +202,6 @@ export default function LivePlacesScanner({
     }
   }, [externalScanTrigger]);
 
-  // Preserve current working-session results across tab switches & accidental refreshes (no permanent archiving)
-  useEffect(() => {
-    try {
-      sessionStorage.setItem(
-        SESSION_STORAGE_KEY,
-        JSON.stringify({ results, nextPageToken })
-      );
-    } catch {}
-  }, [results, nextPageToken]);
-
   const dismissCard = (placeId) => {
     setResults((prev) => prev.filter((p) => p.place_id !== placeId));
   };
@@ -206,16 +211,47 @@ export default function LivePlacesScanner({
     setNextPageToken(null);
     setError(null);
     try {
+      localStorage.removeItem('atlas_live_scan_cloud_v1');
       sessionStorage.removeItem(SESSION_STORAGE_KEY);
     } catch {}
   };
 
   const visibleResults = results.filter((p) => {
     if (isCorporateChain(p.name, p.website)) return false;
-    if (hideSaved && savedPlaceIds.has(p.place_id)) return false;
+    if (hideSaved && (savedPlaceIds.has(p.place_id) || (isKnownInCrm && isKnownInCrm(p)))) return false;
     if (hidePitched && getPitchedInfo && getPitchedInfo(p)) return false;
     return true;
   });
+
+  const pitchedInQueue = visibleResults.filter((p) => Boolean(getPitchedInfo && getPitchedInfo(p)));
+
+  const handleBatchSendPitched = async (targets, modeLabel) => {
+    if (!onBatchSendToCrm || targets.length === 0) return;
+    setBatchSending(true);
+    try {
+      const normalized = targets.map((place) => ({
+        ...place,
+        country: place._country || (selectedPreset.country === 'Europe' ? 'Europe' : selectedPreset.country),
+        city: place._city || (selectedPreset.city === 'All EU Cities' ? '' : selectedPreset.city),
+        email: place._email || '',
+        instagram: place._instagram || '',
+        language: place._lang || selectedPreset.lang || 'en',
+        categories: place.suggested_categories || ['Home Decor & Objects'],
+        client_type: (place.primary_type || '').toLowerCase().includes('wholesale')
+          ? 'Wholesaler / B2B'
+          : 'Boutique Indépendante',
+        focus_notes: `Scout EU (${place.primary_type || 'Boutique'}) · ${place.address || ''}`,
+        source: 'Live Scout (Pitched)',
+      }));
+      const count = await onBatchSendToCrm(normalized, modeLabel);
+      const sentIds = new Set(targets.map((t) => t.place_id));
+      setResults((prev) => prev.filter((p) => !sentIds.has(p.place_id)));
+      setBatchToast(`✅ ${count} prospect(s) envoyés au CRM Cloud ! Ils ne réapparaîtront plus dans vos prochains scouts.`);
+      setTimeout(() => setBatchToast(''), 4500);
+    } finally {
+      setBatchSending(false);
+    }
+  };
 
   const isBatchMode = selectedPreset.code === 'EU' || selectedNiche.id === 'all';
 
@@ -287,7 +323,14 @@ export default function LivePlacesScanner({
         }
 
         const fresh = (data.places || [])
-          .filter((p) => p.place_id && !seenIds.has(p.place_id))
+          .filter(
+            (p) =>
+              p.place_id &&
+              !seenIds.has(p.place_id) &&
+              !isCorporateChain(p.name, p.website) &&
+              !(isKnownInCrm && isKnownInCrm(p)) &&
+              !(getPitchedInfo && getPitchedInfo(p))
+          )
           .map((p) => {
             seenIds.add(p.place_id);
             return {
@@ -362,12 +405,20 @@ export default function LivePlacesScanner({
         return;
       }
 
-      const tagged = (data.places || []).map((p) => ({
-        ...p,
-        _city: preset.city,
-        _country: preset.country,
-        _lang: preset.lang || 'en',
-      }));
+      const tagged = (data.places || [])
+        .filter(
+          (p) =>
+            p.place_id &&
+            !isCorporateChain(p.name, p.website) &&
+            !(isKnownInCrm && isKnownInCrm(p)) &&
+            !(getPitchedInfo && getPitchedInfo(p))
+        )
+        .map((p) => ({
+          ...p,
+          _city: preset.city,
+          _country: preset.country,
+          _lang: preset.lang || 'en',
+        }));
 
       if (pageToken) {
         setResults((prev) => {
@@ -664,14 +715,66 @@ export default function LivePlacesScanner({
         <div className="glass-card" style={{ padding: 22 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
             <div>
-              <h3 style={{ fontSize: '1.05rem', fontWeight: 700 }}>
-                Live Discovery Queue ({visibleResults.length} pending · {results.length} scanned this session)
-              </h3>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
+                <h3 style={{ fontSize: '1.05rem', fontWeight: 700 }}>
+                  Live Discovery Queue ({visibleResults.length} pending · {pitchedInQueue.length} pitched)
+                </h3>
+                <span className="badge badge-sky">☁️ FIXÉ PC ↔ MOBILE (0 QUOTA PERDU)</span>
+              </div>
               <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                Cards stay pinned across all dashboard tabs so you never waste API quota. Click <strong>Save to CRM</strong> or dismiss when reviewed.
+                Results stay synced in the cloud even if you close the tab or open from your phone. Already-CRM &amp; pitched shops are auto-excluded on future scans.
               </p>
+              {batchToast && (
+                <div style={{ marginTop: 6, fontSize: '0.8rem', fontWeight: 700, color: '#6ee7b7' }}>{batchToast}</div>
+              )}
             </div>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              {pitchedInQueue.length > 0 && (
+                <button
+                  type="button"
+                  disabled={batchSending}
+                  onClick={() => handleBatchSendPitched(pitchedInQueue, 'Scout Pitched')}
+                  style={{
+                    padding: '7px 12px',
+                    borderRadius: 8,
+                    border: '1px solid #10b981',
+                    background: 'rgba(16,185,129,0.2)',
+                    color: '#6ee7b7',
+                    fontWeight: 800,
+                    fontSize: '0.77rem',
+                    cursor: batchSending ? 'wait' : 'pointer',
+                  }}
+                >
+                  ✅ Send Pitched to CRM ({pitchedInQueue.length})
+                </button>
+              )}
+              {visibleResults.length > 0 && (
+                <button
+                  type="button"
+                  disabled={batchSending}
+                  onClick={() => {
+                    if (
+                      window.confirm(
+                        `Mark all ${visibleResults.length} visible prospects as PITCHED and move them to your Cloud CRM (so they never appear again in future scouts)?`
+                      )
+                    ) {
+                      handleBatchSendPitched(visibleResults, 'All Pitched');
+                    }
+                  }}
+                  style={{
+                    padding: '7px 13px',
+                    borderRadius: 8,
+                    border: 'none',
+                    background: 'linear-gradient(135deg, #10b981, #059669)',
+                    color: '#042f2e',
+                    fontWeight: 900,
+                    fontSize: '0.77rem',
+                    cursor: batchSending ? 'wait' : 'pointer',
+                  }}
+                >
+                  {batchSending ? '⏳ Sending...' : `🏁 All Pitched → CRM (${visibleResults.length})`}
+                </button>
+              )}
               <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.78rem', color: 'var(--text-secondary)', cursor: 'pointer' }}>
                 <input
                   type="checkbox"

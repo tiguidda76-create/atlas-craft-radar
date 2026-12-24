@@ -142,6 +142,34 @@ export default function App() {
     } catch {}
     return [];
   });
+  const [scannerState, setScannerState] = useState(() => {
+    try {
+      const saved =
+        localStorage.getItem('atlas_live_scan_cloud_v1') ||
+        sessionStorage.getItem('atlas_live_scan_session_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && Array.isArray(parsed.results)) return parsed;
+      }
+    } catch {}
+    return { results: [], nextPageToken: null, lastQuery: '' };
+  });
+  const [swarmMission, setSwarmMission] = useState(() => {
+    try {
+      const saved =
+        localStorage.getItem('atlas_swarm_pulse_v2_mission') ||
+        sessionStorage.getItem('atlas_swarm_pulse_v2_mission');
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    return null;
+  });
+  const [swarmHistory, setSwarmHistory] = useState(() => {
+    try {
+      const saved = localStorage.getItem('atlas_swarm_pulse_v2_history');
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    return [];
+  });
   const cloudReadyRef = useRef(false);
   const removedPitchedRef = useRef([]);
 
@@ -205,6 +233,33 @@ export default function App() {
             return Array.from(map.values());
           });
         }
+        if (st.scannerState && Array.isArray(st.scannerState.results)) {
+          setScannerState((prev) => {
+            const cloudTs = st.scannerState.updatedAt ? new Date(st.scannerState.updatedAt).getTime() : 0;
+            const localTs = prev?.updatedAt ? new Date(prev.updatedAt).getTime() : 0;
+            if (!prev?.results?.length || cloudTs >= localTs) return st.scannerState;
+            return prev;
+          });
+        }
+        if (st.swarmMission && Array.isArray(st.swarmMission.leads)) {
+          setSwarmMission((prev) => {
+            const cloudTs = st.swarmMission.createdAt ? new Date(st.swarmMission.createdAt).getTime() : 0;
+            const localTs = prev?.createdAt ? new Date(prev.createdAt).getTime() : 0;
+            if (!prev?.leads?.length || cloudTs >= localTs) return st.swarmMission;
+            return prev;
+          });
+        }
+        if (Array.isArray(st.swarmHistory) && st.swarmHistory.length > 0) {
+          setSwarmHistory((prev) => {
+            const map = new Map();
+            [...st.swarmHistory, ...prev].forEach((m) => {
+              if (m?.missionId) map.set(m.missionId, m);
+            });
+            return Array.from(map.values())
+              .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))
+              .slice(0, 8);
+          });
+        }
       }
       setSyncStatus('synced');
       cloudReadyRef.current = true;
@@ -225,7 +280,26 @@ export default function App() {
     } catch {}
   }, [invoices]);
 
-  // Auto-sync CRM prospects, Pitched log & Invoices to Vercel Blob so Laptop & Phone stay in sync
+  useEffect(() => {
+    try {
+      localStorage.setItem('atlas_live_scan_cloud_v1', JSON.stringify(scannerState));
+    } catch {}
+  }, [scannerState]);
+
+  useEffect(() => {
+    try {
+      if (swarmMission) localStorage.setItem('atlas_swarm_pulse_v2_mission', JSON.stringify(swarmMission));
+      else localStorage.removeItem('atlas_swarm_pulse_v2_mission');
+    } catch {}
+  }, [swarmMission]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('atlas_swarm_pulse_v2_history', JSON.stringify(swarmHistory.slice(0, 8)));
+    } catch {}
+  }, [swarmHistory]);
+
+  // Auto-sync CRM prospects, Pitched log, Invoices, Scout Results & Swarm Mission to Vercel Blob so Laptop & Mobile stay 100% synced!
   useEffect(() => {
     if (!cloudReadyRef.current) return;
     const timer = setTimeout(async () => {
@@ -238,6 +312,9 @@ export default function App() {
             prospects,
             pitchedMap,
             invoices,
+            scannerState,
+            swarmMission,
+            swarmHistory: swarmHistory.slice(0, 8),
             removedPitchedKeys: removedPitchedRef.current,
           }),
         });
@@ -253,7 +330,7 @@ export default function App() {
       }
     }, 1100);
     return () => clearTimeout(timer);
-  }, [prospects, pitchedMap, invoices]);
+  }, [prospects, pitchedMap, invoices, scannerState, swarmMission, swarmHistory]);
 
   const loadBackendData = async () => {
     try {
@@ -304,6 +381,127 @@ export default function App() {
     () => new Set(prospects.map((p) => p.place_id).filter(Boolean)),
     [prospects]
   );
+
+  const savedProspectNames = useMemo(
+    () => new Set(prospects.map((p) => String(p.name || '').trim().toLowerCase()).filter(Boolean)),
+    [prospects]
+  );
+
+  const isKnownInCrm = (target) => {
+    if (!target) return false;
+    if (target.place_id && savedPlaceIds.has(target.place_id)) return true;
+    const norm = String(target.name || '').trim().toLowerCase();
+    return Boolean(norm && savedProspectNames.has(norm));
+  };
+
+  const handleBatchSendToCrm = async (leadsList = [], channelFallback = 'Batch Pitched') => {
+    if (!Array.isArray(leadsList) || leadsList.length === 0) return 0;
+    const nowIso = new Date().toISOString();
+
+    // 1. Mark all in pitchedMap so future scouts NEVER show them again
+    setPitchedMap((prev) => {
+      const next = { ...prev };
+      leadsList.forEach((lead) => {
+        const existing = getPitchedInfo(lead);
+        const entry = existing || {
+          channel: channelFallback,
+          pitchedAt: nowIso,
+          name: lead.name || '',
+        };
+        if (lead.place_id) next[lead.place_id] = entry;
+        if (lead.id) next[lead.id] = entry;
+        if (lead.name) next[`name:${String(lead.name).trim().toLowerCase()}`] = entry;
+      });
+      return next;
+    });
+
+    // 2. Add new leads to CRM (or upgrade existing CRM leads to stage 'Contacted')
+    let addedOrUpdated = 0;
+    setProspects((prev) => {
+      const byPlaceId = new Map();
+      const byName = new Map();
+      const nextList = prev.map((p) => ({ ...p }));
+      nextList.forEach((p, i) => {
+        if (p.place_id) byPlaceId.set(p.place_id, i);
+        if (p.name) byName.set(String(p.name).trim().toLowerCase(), i);
+      });
+
+      const toPrepend = [];
+      leadsList.forEach((lead, idx) => {
+        const normName = String(lead.name || '').trim().toLowerCase();
+        const existingIdx =
+          (lead.place_id && byPlaceId.has(lead.place_id) ? byPlaceId.get(lead.place_id) : undefined) ??
+          (normName && byName.has(normName) ? byName.get(normName) : undefined);
+
+        if (existingIdx !== undefined) {
+          const cur = nextList[existingIdx];
+          nextList[existingIdx] = {
+            ...cur,
+            email: cur.email || lead.email || lead._email || '',
+            phone: cur.phone || lead.phone || '',
+            instagram: cur.instagram || lead.instagram || lead._instagram || '',
+            stage: cur.stage === 'New' ? 'Contacted' : cur.stage,
+            last_contacted_at: nowIso,
+          };
+          addedOrUpdated++;
+        } else {
+          toPrepend.push({
+            id: `crm-${Date.now()}-${idx}`,
+            name: lead.name,
+            country: lead.country || lead._country || 'Europe',
+            city: lead.city || lead._city || '',
+            client_type: lead.client_type || 'Boutique Indépendante',
+            website: lead.website || '',
+            email: lead.email || lead._email || '',
+            instagram: lead.instagram || lead._instagram || '',
+            phone: lead.phone || '',
+            place_id: lead.place_id || '',
+            google_maps_uri: lead.google_maps_uri || '',
+            categories: lead.categories || lead.suggested_categories || ['Home Decor & Objects'],
+            focus_notes: lead.opportunityReason || lead.focus_notes || lead.address || 'Pitched via Scout/Swarm',
+            fit_score: lead.closingScore?.score || lead.fit_score || 88,
+            language: lead.language || lead._lang || 'en',
+            stage: 'Contacted',
+            last_contacted_at: nowIso,
+            source: lead.source || 'Scout / Swarm (Pitched)',
+          });
+          addedOrUpdated++;
+        }
+      });
+      return [...toPrepend, ...nextList];
+    });
+
+    if (backendOnline) {
+      for (const lead of leadsList) {
+        if (isKnownInCrm(lead)) continue;
+        try {
+          await fetch(`${API_BASE}/api/prospects`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              name: lead.name,
+              country: lead.country || lead._country || 'Europe',
+              city: lead.city || lead._city || '',
+              client_type: lead.client_type || 'Boutique Indépendante',
+              website: lead.website || '',
+              email: lead.email || lead._email || '',
+              instagram: lead.instagram || lead._instagram || '',
+              phone: lead.phone || '',
+              place_id: lead.place_id || '',
+              google_maps_uri: lead.google_maps_uri || '',
+              categories: lead.categories || lead.suggested_categories || ['Home Decor & Objects'],
+              focus_notes: lead.opportunityReason || lead.focus_notes || lead.address || 'Pitched via Scout/Swarm',
+              fit_score: lead.closingScore?.score || lead.fit_score || 88,
+              language: lead.language || lead._lang || 'en',
+              stage: 'Contacted',
+              source: lead.source || 'Scout / Swarm (Pitched)',
+            }),
+          });
+        } catch {}
+      }
+    }
+    return addedOrUpdated;
+  };
 
   const selectedCatalogueItems = useMemo(
     () => catalogue.filter((c) => selectedCatalogueIds.has(c.id)),
@@ -858,9 +1056,15 @@ export default function App() {
               visitorData={visitorData}
               googlePlacesConfigured={googlePlacesConfigured}
               savedPlaceIds={savedPlaceIds}
+              isKnownInCrm={isKnownInCrm}
+              mission={swarmMission}
+              setMission={setSwarmMission}
+              missionHistory={swarmHistory}
+              setMissionHistory={setSwarmHistory}
               getPitchedInfo={getPitchedInfo}
               onMarkPitched={markAsPitched}
               onAddProspect={handleAddProspect}
+              onBatchSendToCrm={handleBatchSendToCrm}
               onUpdateProspect={handleUpdateProspect}
               onOpenOutreach={(lead) => {
                 setSwarmQueue([]);
@@ -927,15 +1131,19 @@ export default function App() {
             />
           )}
 
-          {/* Keep LivePlacesScanner mounted across tab switches so active results & batch scans never disappear */}
+          {/* Keep LivePlacesScanner mounted across tab switches & synced across Laptop <-> Mobile via Cloud Sync */}
           <div style={{ display: activeTab === 'scanner' ? 'block' : 'none' }}>
             <LivePlacesScanner
               apiBase={API_BASE}
               googlePlacesConfigured={googlePlacesConfigured}
               onOpenSettings={() => setShowSettings(true)}
               onSaveProspect={handleAddProspect}
+              onBatchSendToCrm={handleBatchSendToCrm}
               onOpenOutreach={(lead) => setOutreachProspect(lead)}
               savedPlaceIds={savedPlaceIds}
+              isKnownInCrm={isKnownInCrm}
+              scannerState={scannerState}
+              setScannerState={setScannerState}
               externalScanTrigger={externalScanTrigger}
               getPitchedInfo={getPitchedInfo}
               onMarkPitched={markAsPitched}
