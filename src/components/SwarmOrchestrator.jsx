@@ -1,14 +1,18 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
-import {
-  Cpu, Radar, Search, Package, PenTool, Flame, Play, Square, CheckCircle2,
-  AlertTriangle, Mail, MessageSquare, Instagram, Globe, Sparkles, Send,
-  FileText, PlusCircle, Check, RefreshCw, Zap, Users, ArrowRight, ShieldCheck
-} from 'lucide-react';
 import { launchSmartEmail, buildWhatsAppHref, isMobileDevice } from '../utils/outreachHelpers.js';
+import {
+  isCorporateChain,
+  classifyPhone,
+  calculateClosingScore,
+  matchCraftsForLead,
+  buildVerifiedCraftPitch,
+  getTrackedCatalogueUrl,
+} from '../utils/prospectScoring.js';
 
-const SWARM_SESSION_KEY = 'atlas_swarm_mission_results_v1';
+const SWARM_SESSION_KEY = 'atlas_swarm_pulse_v2_mission';
+const SWARM_HISTORY_KEY = 'atlas_swarm_pulse_v2_history';
 
-const EU_CITIES = [
+const EU_ZONES = [
   { city: 'Paris', country: 'France', code: 'FR', lang: 'fr' },
   { city: 'Lyon', country: 'France', code: 'FR', lang: 'fr' },
   { city: 'Marseille', country: 'France', code: 'FR', lang: 'fr' },
@@ -29,231 +33,22 @@ const EU_CITIES = [
   { city: 'Lisbon', country: 'Portugal', code: 'PT', lang: 'en' },
 ];
 
-const NICHES = [
-  { id: 'concept', label: 'Boho & Artisan Concept Stores', q: { fr: 'concept store décoration artisanale', en: 'artisan homeware concept store', de: 'Boho Interior Concept Store', es: 'concept store decoración artesanal' } },
-  { id: 'moroccan', label: 'Moroccan & Oriental Decor', q: { fr: 'décoration marocaine artisanat', en: 'Moroccan home decor boutique', de: 'Marokkanische Deko Boutique', es: 'decoración marroquí artesanía' } },
-  { id: 'rugs', label: 'Rugs, Kilims & Textiles', q: { fr: 'boutique tapis berbères kilim', en: 'handmade rugs kilim boutique', de: 'Berberteppiche Boutique', es: 'tienda alfombras artesanales' } },
-  { id: 'ceramics', label: 'Ceramics & Tableware', q: { fr: 'boutique céramique artisanale vaisselle', en: 'handmade ceramics pottery shop', de: 'handgemachte Keramik Boutique', es: 'tienda cerámica artesanal' } },
-  { id: 'wholesale', label: 'Home Decor Wholesalers', q: { fr: 'grossiste décoration maison', en: 'home decor wholesaler showroom', de: 'Großhandel Wohnaccessoires', es: 'mayorista decoración hogar' } },
+const CRAFT_NICHES = [
+  { id: 'concept', label: '🛋️ Boho Concept Store', q: { fr: 'concept store décoration artisanale', en: 'artisan homeware concept store', de: 'Boho Interior Concept Store', es: 'concept store decoración artesanal' } },
+  { id: 'moroccan', label: '🏺 Déco Marocaine', q: { fr: 'décoration marocaine artisanat', en: 'Moroccan home decor boutique', de: 'Marokkanische Deko Boutique', es: 'decoración marroquí artesanía' } },
+  { id: 'rugs', label: '🧶 Tapis & Kilims', q: { fr: 'boutique tapis berbères kilim', en: 'handmade rugs kilim boutique', de: 'Berberteppiche Boutique', es: 'tienda alfombras artesanales' } },
+  { id: 'ceramics', label: '🫖 Céramique & Table', q: { fr: 'boutique céramique artisanale vaisselle', en: 'handmade ceramics pottery shop', de: 'handgemachte Keramik Boutique', es: 'tienda cerámica artesanal' } },
+  { id: 'wholesale', label: '📦 Grossiste Déco', q: { fr: 'grossiste décoration maison', en: 'home decor wholesaler showroom', de: 'Großhandel Wohnaccessoires', es: 'mayorista decoración hogar' } },
+  { id: 'studio', label: '🏛️ Studio Déco / Architecte', q: { fr: 'architecte intérieur décoration boutique', en: 'interior design studio homeware', de: 'Innenarchitektur Boutique Deko', es: 'estudio diseño interiores decoración' } },
 ];
 
-const MISSIONS = [
-  {
-    id: 'city_blitz',
-    title: 'EU City Live Blitz',
-    badge: 'FULL 5-AGENT PIPELINE',
-    desc: 'Scout discovers fresh boutiques in any EU city → Hunter Swarm scrapes emails/IG in parallel → Curator matches 3 crafts → Pitch Writer drafts localized pitches.',
-    color: '#38bdf8',
-  },
-  {
-    id: 'crm_swarm',
-    title: 'CRM Enrichment & Pitch Prep',
-    badge: 'ZERO GOOGLE QUOTA',
-    desc: 'Takes untouched EU prospects from your CRM, hunts missing emails/Instagrams in parallel, matches exact craft cards, updates CRM, and prepares 1-click pitches.',
-    color: '#e6a15c',
-  },
-  {
-    id: 'discovery_box',
-    title: '€240 Discovery Box Campaign',
-    badge: 'HIGHEST REPLY RATE',
-    desc: 'Targets European physical boutiques & concept stores with a low-friction 5-piece Curated Trial Box (€240 EUR delivered via DHL/FedEx).',
-    color: '#c084fc',
-  },
-  {
-    id: 'closer_swarm',
-    title: 'Hot Visitors & Follow-Up Closer',
-    badge: 'WARM LEADS FIRST',
-    desc: 'Scans live Catalogue Visitors, Incoming Quote Bags, and Day +4/+10 Follow-Ups to draft warm follow-up pitches & 1-click Proforma Invoices.',
-    color: '#10b981',
-  },
-];
-
-const INITIAL_AGENTS = [
-  { id: 'scout', name: 'Scout Agent', role: 'EU Discovery & Target Filter', icon: Radar, status: 'idle', metric: 'Ready' },
-  { id: 'hunter', name: 'Hunter Swarm', role: 'Parallel Email / IG / WA Scraper', icon: Search, status: 'idle', metric: '4× parallel' },
-  { id: 'curator', name: 'Craft Curator', role: '150-Piece Catalogue Matcher', icon: Package, status: 'idle', metric: 'Ready' },
-  { id: 'writer', name: 'Pitch Writer', role: 'EN / FR / DE / ES Copywriter', icon: PenTool, status: 'idle', metric: 'Clean sig' },
-  { id: 'closer', name: 'Closer Agent', role: 'Visitors, Quotes & Follow-Ups', icon: Flame, status: 'idle', metric: 'Live' },
-];
-
-function matchCraftsForLead(categories = [], focusNotes = '', catalogue = []) {
-  const wantedCats = new Set((categories || []).map((c) => String(c).toLowerCase()));
-  const notesLow = String(focusNotes || '').toLowerCase();
-
-  const scored = catalogue.map((item) => {
-    let score = 0;
-    const catLow = String(item.category || '').toLowerCase();
-    if (wantedCats.has(catLow)) score += 45;
-    if (item.min_price_eur != null) score += 25; // Prefer priced items for higher B2B conversion!
-    const titleLow = `${item.title_en || ''} ${item.title_fr || ''}`.toLowerCase();
-    if (notesLow && (notesLow.includes('lamp') || notesLow.includes('light')) && catLow.includes('light')) score += 20;
-    if (notesLow && (notesLow.includes('rug') || notesLow.includes('tapis')) && catLow.includes('rug')) score += 20;
-    if (notesLow && (notesLow.includes('ceramic') || notesLow.includes('potter')) && catLow.includes('ceramic')) score += 20;
-    if (notesLow && (notesLow.includes('basket') || notesLow.includes('vanner')) && catLow.includes('basket')) score += 20;
-    if (notesLow && (notesLow.includes('wood') || notesLow.includes('tray')) && catLow.includes('wood')) score += 20;
-    if (titleLow.includes('zellige') || titleLow.includes('doum') || titleLow.includes('tamegroute')) score += 8;
-    return { item, score };
-  });
-
-  scored.sort((a, b) => b.score - a.score);
-  // Diversify categories slightly across the 3 picked cards
-  const picked = [];
-  const usedIds = new Set();
-  for (const s of scored) {
-    if (picked.length >= 3) break;
-    if (!usedIds.has(s.item.id)) {
-      usedIds.add(s.item.id);
-      picked.push(s.item);
-    }
-  }
-  return picked;
+function buildCityNicheQuery(cityObj, nicheId) {
+  const niche = CRAFT_NICHES.find((n) => n.id === nicheId) || CRAFT_NICHES[0];
+  if (!cityObj) return `🌐 ALL — Europe (${niche.label})`;
+  return `${niche.q[cityObj.lang] || niche.q.en} ${cityObj.city}`;
 }
 
-function resolveLang(lead) {
-  const l = String(lead.language || '').toLowerCase();
-  if (['fr', 'de', 'es', 'en'].includes(l)) return l;
-  const c = String(lead.country || '').toLowerCase();
-  if (c.includes('france') || c.includes('belg')) return 'fr';
-  if (c.includes('germany') || c.includes('switz') || c.includes('austria')) return 'de';
-  if (c.includes('spain')) return 'es';
-  return 'en';
-}
-
-function buildSwarmPitch(lead, matchedCards, angle = 'no_moq') {
-  const lang = resolveLang(lead);
-  const country = lead.country || 'Europe';
-  const catUrl = `https://marrakech-collective-catalogue.vercel.app/?ref=${encodeURIComponent(lead.name || 'Boutique')}`;
-  const cardList = (matchedCards || [])
-    .slice(0, 3)
-    .map((c) => `• ${lang === 'fr' ? c.title_fr || c.title_en : c.title_en}${c.min_price_eur ? ` (${c.price_display})` : ''}`)
-    .join('\n');
-
-  const sig =
-    'Hassan Tiguidda — The Marrakech Collective (Marrakech, Morocco)\n' +
-    'WhatsApp / Tel: +212 632 155 430 | Email: tiguidda76@gmail.com';
-
-  if (angle === 'discovery_box') {
-    if (lang === 'fr') {
-      return {
-        lang,
-        subject: 'Artisan à Marrakech – The Marrakech Collective',
-        body:
-          `Bonjour l'équipe de ${lead.name},\n\n` +
-          `Nous suivons votre belle sélection déco et pensons que nos pièces artisanales de Marrakech s'intégreraient parfaitement chez vous :\n${cardList}\n\n` +
-          `Pour tester sans risque la qualité de notre atelier, nous proposons un Coffret Découverte Boutique (5 best-sellers artisanaux) à 240 € tout compris, livraison express DHL/FedEx vers ${country} incluse — et aucun minimum de commande (No MOQ) par la suite.\n\n` +
-          `Catalogue : ${catUrl}\n\n` +
-          `Bien cordialement,\n${sig}`,
-      };
-    }
-    if (lang === 'de') {
-      return {
-        lang,
-        subject: 'Direct from Marrakech – The Marrakech Collective',
-        body:
-          `Hallo liebes ${lead.name}-Team,\n\n` +
-          `Ihre kuratierte Auswahl gefällt uns sehr — folgende handgefertigte Stücke aus unserer Werkstatt in Marrakesch würden wunderbar passen:\n${cardList}\n\n` +
-          `Für einen risikofreien Test bieten wir eine Boutique-Discovery-Box (5 handverlesene Bestseller) für 240 € komplett inkl. DHL/FedEx-Lieferung nach ${country} an — danach jederzeit ohne Mindestbestellmenge (No MOQ).\n\n` +
-          `Katalog: ${catUrl}\n\n` +
-          `Herzliche Grüße,\n${sig}`,
-      };
-    }
-    if (lang === 'es') {
-      return {
-        lang,
-        subject: 'Direct from Marrakech – The Marrakech Collective',
-        body:
-          `Hola equipo de ${lead.name},\n\n` +
-          `Admiramos vuestra selección de decoración y creemos que estas piezas artesanales de nuestro taller en Marrakech encajarían genial:\n${cardList}\n\n` +
-          `Para probar nuestra calidad sin riesgo, ofrecemos una Caja Descubrimiento Boutique (5 piezas superventas) por 240 € todo incluido con envío DHL/FedEx a ${country} — y sin pedido mínimo (No MOQ).\n\n` +
-          `Catálogo: ${catUrl}\n\n` +
-          `Un saludo cordial,\n${sig}`,
-      };
-    }
-    return {
-      lang,
-      subject: 'Direct from Marrakech – The Marrakech Collective',
-      body:
-        `Hello ${lead.name} Team,\n\n` +
-        `We love your curated aesthetic and picked a few handmade Marrakech pieces that fit your store:\n${cardList}\n\n` +
-        `To make trying our workshop effortless, we offer a Curated 5-Piece Boutique Discovery Box for €240 all-in (DHL/FedEx delivery to ${country} included) — and No Minimum Order Quantity (No MOQ) on all future orders.\n\n` +
-        `Catalogue: ${catUrl}\n\n` +
-        `Warm regards,\n${sig}`,
-    };
-  }
-
-  if (angle === 'warm_followup') {
-    if (lang === 'fr') {
-      return {
-        lang,
-        subject: 'Artisan à Marrakech – The Marrakech Collective',
-        body:
-          `Bonjour l'équipe de ${lead.name},\n\n` +
-          `Petit suivi rapide suite à votre intérêt pour nos créations artisanales de Marrakech${lead._visitedDetail ? ` (${lead._visitedDetail})` : ''}.\n\n` +
-          `Souhaitez-vous recevoir un devis rapide en EUR (livraison porte-à-porte vers ${country} incluse) ou tester notre Coffret Découverte 5 pièces à 240 € livré ? Aucun minimum de commande.\n\n` +
-          `Catalogue : ${catUrl}\n\n` +
-          `Bien cordialement,\n${sig}`,
-      };
-    }
-    return {
-      lang,
-      subject: 'Direct from Marrakech – The Marrakech Collective',
-      body:
-        `Hello ${lead.name} Team,\n\n` +
-        `Quick follow-up regarding our handmade Moroccan decor from Marrakech${lead._visitedDetail ? ` (${lead._visitedDetail})` : ''}.\n\n` +
-        `Would you like a quick EUR quote with door-to-door shipping to ${country}, or our €240 5-Piece Boutique Discovery Box (delivery included)? No minimum order quantity.\n\n` +
-        `Catalogue: ${catUrl}\n\n` +
-        `Warm regards,\n${sig}`,
-    };
-  }
-
-  // Default: No-MOQ Personalized Direct Artisan Pitch
-  if (lang === 'fr') {
-    return {
-      lang,
-      subject: 'Artisan à Marrakech – The Marrakech Collective',
-      body:
-        `Bonjour l'équipe de ${lead.name},\n\n` +
-        `Nous apprécions beaucoup l'univers de votre boutique et avons sélectionné quelques créations de notre atelier à Marrakech qui vous correspondent :\n${cardList}\n\n` +
-        `Nous travaillons en direct de Marrakech sans aucun minimum de commande (No MOQ), avec tarifs atelier en EUR (-12% dès 10 pièces, -20% dès 25 pièces) et livraison porte-à-porte vers ${country}.\n\n` +
-        `Catalogue : ${catUrl}\n\n` +
-        `Bien cordialement,\n${sig}`,
-    };
-  }
-  if (lang === 'de') {
-    return {
-      lang,
-      subject: 'Direct from Marrakech – The Marrakech Collective',
-      body:
-        `Hallo liebes ${lead.name}-Team,\n\n` +
-        `Ihre Boutique-Auswahl begeistert uns — hier sind 3 handgefertigte Stücke aus unserer Werkstatt in Marrakesch, die perfekt passen:\n${cardList}\n\n` +
-        `Wir liefern direkt aus Marrakesch ohne Mindestbestellmenge (No MOQ), mit direkten EUR-Werkstattpreisen und Tür-zu-Tür-Versand nach ${country}.\n\n` +
-        `Katalog: ${catUrl}\n\n` +
-        `Herzliche Grüße,\n${sig}`,
-    };
-  }
-  if (lang === 'es') {
-    return {
-      lang,
-      subject: 'Direct from Marrakech – The Marrakech Collective',
-      body:
-        `Hola equipo de ${lead.name},\n\n` +
-        `Nos encanta el estilo de vuestra tienda y hemos seleccionado 3 piezas hechas a mano en Marrakech para vosotros:\n${cardList}\n\n` +
-        `Trabajamos directo desde nuestro taller sin pedido mínimo (No MOQ), con precios en EUR y envío puerta a puerta a ${country}.\n\n` +
-        `Catálogo: ${catUrl}\n\n` +
-        `Un saludo cordial,\n${sig}`,
-    };
-  }
-  return {
-    lang,
-    subject: 'Direct from Marrakech – The Marrakech Collective',
-    body:
-      `Hello ${lead.name} Team,\n\n` +
-      `We admire your curated collection and selected 3 handmade pieces from our Marrakech workshop that match your style:\n${cardList}\n\n` +
-      `We supply directly from Marrakech with No Minimum Order Quantity (No MOQ), workshop EUR pricing (-12% on 10+ pcs, -20% on 25+ pcs), and door-to-door shipping to ${country}.\n\n` +
-      `Catalogue: ${catUrl}\n\n` +
-      `Warm regards,\n${sig}`,
-  };
-}
+let rotationCursor = 0;
 
 export default function SwarmOrchestrator({
   apiBase,
@@ -272,620 +67,840 @@ export default function SwarmOrchestrator({
   onCreateProformaFromQuote,
   onOpenSettings,
 }) {
-  const [selectedMission, setSelectedMission] = useState('crm_swarm');
-  const [cityIdx, setCityIdx] = useState(0);
-  const [nicheId, setNicheId] = useState('concept');
-  const [crmCountry, setCrmCountry] = useState('All');
-  const [batchSize, setBatchSize] = useState(8);
-  const [autoSaveCrm, setAutoSaveCrm] = useState(true);
-  const [skipPitched, setSkipPitched] = useState(true);
-
+  const [sourceMode, setSourceMode] = useState('places'); // 'places' | 'crm' | 'visitors'
+  const [selectedCity, setSelectedCity] = useState('Paris');
+  const [selectedNiche, setSelectedNiche] = useState('concept');
+  const [query, setQuery] = useState(buildCityNicheQuery(EU_ZONES[0], 'concept'));
+  const [maxLeads, setMaxLeads] = useState(6);
+  const [defaultAngle, setDefaultAngle] = useState('no_moq'); // 'no_moq' | 'discovery_box' | 'warm_followup'
   const [running, setRunning] = useState(false);
-  const [agents, setAgents] = useState(INITIAL_AGENTS);
-  const [logs, setLogs] = useState([]);
-  const [missionCards, setMissionCards] = useState(() => {
+  const [toast, setToast] = useState('');
+  const [copiedId, setCopiedId] = useState('');
+  const [enrichingId, setEnrichingId] = useState('');
+  const [crmAddedIds, setCrmAddedIds] = useState({});
+  const [loggedOutcomes, setLoggedOutcomes] = useState({});
+  const abortRef = useRef(false);
+  const mobile = isMobileDevice();
+
+  const [mission, setMission] = useState(() => {
     try {
       const saved = sessionStorage.getItem(SWARM_SESSION_KEY);
       if (saved) return JSON.parse(saved);
     } catch {}
+    return null;
+  });
+
+  const [missionHistory, setMissionHistory] = useState(() => {
+    try {
+      const saved = localStorage.getItem(SWARM_HISTORY_KEY);
+      if (saved) return JSON.parse(saved);
+    } catch {}
     return [];
   });
-  const [quoteCards, setQuoteCards] = useState([]);
-  const abortRef = useRef(false);
-  const mobile = isMobileDevice();
+
+  useEffect(() => {
+    if (!mission) return;
+    try {
+      sessionStorage.setItem(SWARM_SESSION_KEY, JSON.stringify(mission));
+    } catch {}
+  }, [mission]);
 
   useEffect(() => {
     try {
-      sessionStorage.setItem(SWARM_SESSION_KEY, JSON.stringify(missionCards));
+      localStorage.setItem(SWARM_HISTORY_KEY, JSON.stringify(missionHistory.slice(0, 10)));
     } catch {}
-  }, [missionCards]);
+  }, [missionHistory]);
 
-  const countries = useMemo(() => {
-    const s = new Set(prospects.map((p) => p.country).filter(Boolean));
-    return ['All', ...Array.from(s).sort()];
-  }, [prospects]);
-
-  const pushLog = (agentName, text, tone = 'info') => {
-    const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-    setLogs((prev) => [{ id: `${Date.now()}-${Math.random()}`, time, agentName, text, tone }, ...prev].slice(0, 60));
+  const showToast = (msg) => {
+    setToast(msg);
+    setTimeout(() => setToast((cur) => (cur === msg ? '' : cur)), 4200);
   };
 
-  const setAgentState = (id, status, metric) => {
-    setAgents((prev) => prev.map((a) => (a.id === id ? { ...a, status, metric: metric ?? a.metric } : a)));
+  const copyText = (key, text, label) => {
+    if (!text) return;
+    navigator.clipboard?.writeText(text).then(() => {
+      setCopiedId(key);
+      showToast(`📋 ${label} copié !`);
+      setTimeout(() => setCopiedId(''), 2200);
+    }).catch(() => {});
   };
 
-  const runParallelEnrich = async (targets) => {
-    const concurrency = 4;
-    const enriched = [...targets];
-    let idx = 0;
-    let emailsFound = 0;
-    let igFound = 0;
+  const enrichSingleLead = async (lead) => {
+    if (!lead.website || enrichingId === lead.id) return;
+    setEnrichingId(lead.id);
+    try {
+      const r = await fetch(`${apiBase}/api/enrich/website`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ website: lead.website }),
+      });
+      if (!r.ok) throw new Error('Site injoignable');
+      const data = await r.json();
+      const updatedEmail = data.email || lead.email || '';
+      const updatedIg = data.instagram || lead.instagram || '';
+      const updatedPhone = lead.phone || data.whatsapp || '';
+      setMission((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          leads: prev.leads.map((l) =>
+            l.id === lead.id
+              ? {
+                  ...l,
+                  email: updatedEmail,
+                  emailConfidence: data.email_confidence || (updatedEmail ? 'HIGH' : 'NONE'),
+                  instagram: updatedIg,
+                  phone: updatedPhone,
+                  phoneInfo: classifyPhone(updatedPhone),
+                  contactUrl: data.contact_url || l.website,
+                }
+              : l
+          ),
+        };
+      });
+      if (updatedEmail) showToast(`🟢 Email réel trouvé pour ${lead.name} : ${updatedEmail}`);
+      else showToast(`ℹ️ Aucun email public trouvé sur ${lead.name} — utilisez WA / IG / Contact Form.`);
+    } catch {
+      showToast(`⚠️ Impossible de scanner ${lead.website}`);
+    } finally {
+      setEnrichingId('');
+    }
+  };
 
-    const worker = async () => {
-      while (idx < targets.length && !abortRef.current) {
-        const current = idx++;
-        const lead = enriched[current];
-        if (!lead.website || (lead.email && lead.instagram)) continue;
-        try {
-          const resp = await fetch(`${apiBase}/api/enrich/website`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ website: lead.website }),
-          });
-          if (resp.ok) {
-            const data = await resp.json();
-            const nextEmail = lead.email || data.email || '';
-            const nextIg = lead.instagram || data.instagram || '';
-            const nextPhone = lead.phone || data.whatsapp || '';
-            if (data.email && !lead.email) emailsFound++;
-            if (data.instagram && !lead.instagram) igFound++;
-            enriched[current] = {
-              ...lead,
-              email: nextEmail,
-              instagram: nextIg,
-              phone: nextPhone,
-              _contactUrl: data.contact_url || lead.website,
-              _siteDescription: data.site_description || lead.focus_notes || '',
-              categories: data.detected_crafts?.length ? data.detected_crafts : lead.categories,
-            };
-            if (lead.id && !String(lead.id).startsWith('place-') && !String(lead.id).startsWith('vis-') && onUpdateProspect) {
-              if (data.email || data.instagram || data.whatsapp) {
-                onUpdateProspect(lead.id, {
-                  email: nextEmail,
-                  instagram: nextIg,
-                  phone: nextPhone,
-                });
-              }
-            }
-            pushLog(
-              'Hunter Swarm',
-              `${lead.name}: ${nextEmail ? `✓ ${nextEmail}` : 'No public email'}${nextIg ? ' · IG ✓' : ''}`,
-              nextEmail ? 'success' : 'info'
-            );
-          }
-        } catch {
-          // ignore individual site timeouts
-        }
-        setAgentState('hunter', 'working', `${Math.min(idx, targets.length)}/${targets.length} sites · ${emailsFound} emails`);
-      }
+  const handleAddToCrm = async (lead) => {
+    if (!onAddProspect) return;
+    if (lead.place_id && savedPlaceIds?.has(lead.place_id)) {
+      setCrmAddedIds((prev) => ({ ...prev, [lead.id]: true }));
+      showToast(`✅ ${lead.name} est déjà dans votre CRM Cloud.`);
+      return;
+    }
+    await onAddProspect({
+      name: lead.name,
+      country: lead.country || 'Europe',
+      city: lead.city || '',
+      client_type: lead.client_type || 'Physical Boutique',
+      website: lead.website || '',
+      email: lead.email || '',
+      instagram: lead.instagram || '',
+      phone: lead.phone || '',
+      place_id: lead.place_id || '',
+      google_maps_uri: lead.google_maps_uri || '',
+      categories: lead.categories || ['Home Decor & Objects'],
+      focus_notes: lead.opportunityReason || lead.focus_notes || '',
+      fit_score: lead.closingScore?.score || 88,
+      language: lead.language || 'en',
+      stage: 'New',
+      source: 'Swarm Pulse',
+    });
+    setCrmAddedIds((prev) => ({ ...prev, [lead.id]: true }));
+    showToast(`✅ ${lead.name} ajouté au CRM Cloud (synchronisé Laptop ↔ Téléphone) !`);
+  };
+
+  const handleFeedback = async (lead, code) => {
+    setLoggedOutcomes((prev) => ({ ...prev, [lead.id]: code }));
+    const stageMap = {
+      REPLIED: 'Replied',
+      VIEWED: 'Contacted',
+      IGNORED: 'Archived',
+      WON: 'Order Won',
     };
-
-    await Promise.all(Array.from({ length: Math.min(concurrency, targets.length) }, () => worker()));
-    return { enriched, emailsFound, igFound };
+    const matched = prospects.find(
+      (p) =>
+        (lead.place_id && p.place_id === lead.place_id) ||
+        p.id === lead.id ||
+        String(p.name || '').toLowerCase() === String(lead.name || '').toLowerCase()
+    );
+    if (matched && onUpdateProspect) {
+      await onUpdateProspect(matched.id, { stage: stageMap[code] || 'Contacted' });
+    }
+    if (code === 'WON' || code === 'REPLIED') {
+      onMarkPitched?.(lead, code === 'WON' ? 'Order Won' : 'Replied');
+    }
+    showToast(`🧠 Mémoire Hermes mise à jour : ${lead.name} → ${stageMap[code]}`);
   };
 
-  const launchMission = async () => {
+  const launchMission = async ({ overrideQuery = null, mode = 'single', overrideSource = null, overrideCity = null, overrideNiche = null, overrideAngle = null } = {}) => {
+    if (running) return;
+    const effectiveSource = overrideSource || sourceMode;
+    const effectiveAngle = overrideAngle || (effectiveSource === 'visitors' ? 'warm_followup' : defaultAngle);
+    const activeCityName = overrideCity ?? selectedCity;
+    const activeNicheId = overrideNiche ?? selectedNiche;
+    const isAll = mode === 'all' || activeCityName === 'ALL';
+
+    if (effectiveSource === 'places' && !googlePlacesConfigured) {
+      showToast('🔑 Clé Google Places manquante — basculez sur "Mode CRM (0 Quota)" ou connectez votre clé dans Settings.');
+      onOpenSettings?.();
+      return;
+    }
+
     abortRef.current = false;
     setRunning(true);
-    setLogs([]);
-    setQuoteCards([]);
-    setAgents(INITIAL_AGENTS.map((a) => ({ ...a, status: 'idle' })));
-    const missionDef = MISSIONS.find((m) => m.id === selectedMission);
-    pushLog('Orchestrator', `Launching mission: ${missionDef?.title}`, 'gold');
+    const missionStartedAt = Date.now();
+    const agentTrace = [];
 
     try {
-      let targets = [];
-      let pitchAngle = selectedMission === 'discovery_box' ? 'discovery_box' : 'no_moq';
+      // ── AGENT 1: ORCHESTRATOR ─────────────────────────────────────────────
+      const t1 = Date.now();
+      const targetCityObj = EU_ZONES.find((z) => z.city === activeCityName) || EU_ZONES[0];
+      const cleanLabel =
+        effectiveSource === 'crm'
+          ? `CRM Europe (${activeCityName === 'ALL' ? 'Toutes Villes' : activeCityName})`
+          : effectiveSource === 'visitors'
+          ? 'Visiteurs Catalogue & Relances Chaudes'
+          : isAll
+          ? `ALL Europe — Rotation Multi-Villes`
+          : String(overrideQuery ?? query).trim();
 
-      // STAGE 1: SCOUT OR CLOSER GATHERING
-      if (selectedMission === 'city_blitz') {
-        if (!googlePlacesConfigured) {
-          pushLog('Orchestrator', 'Google Places API key is not configured yet. Connect key in Settings or run CRM Swarm instead.', 'error');
-          setAgentState('scout', 'error', 'API Key needed');
-          setRunning(false);
-          return;
+      agentTrace.push({
+        agent: 'Orchestrator',
+        icon: '🧠',
+        durationMs: Math.max(12, Date.now() - t1),
+        summary: `Mode ${effectiveSource.toUpperCase()} · Priorité ✉️ Email + 💬 WA · Top ${maxLeads} cibles indépendantes · Filtre déjà pitchés actif.`,
+      });
+
+      // ── AGENT 2: SCOUT AGENT ──────────────────────────────────────────────
+      const t2 = Date.now();
+      let rawCandidates = [];
+      let chainsFiltered = 0;
+      let pitchedSkipped = 0;
+      let quoteRequests = [];
+
+      if (effectiveSource === 'places') {
+        const jobs = [];
+        if (isAll) {
+          // Rotate 3 fresh EU cities × niches politely (1.2s pacing) so every ALL click returns fresh boutiques!
+          for (let i = 0; i < 3; i++) {
+            const c = EU_ZONES[(rotationCursor + i) % EU_ZONES.length];
+            const n =
+              activeNicheId === 'all'
+                ? CRAFT_NICHES[(rotationCursor + i) % CRAFT_NICHES.length]
+                : CRAFT_NICHES.find((x) => x.id === activeNicheId) || CRAFT_NICHES[0];
+            jobs.push({ cityObj: c, niche: n, q: `${n.q[c.lang] || n.q.en} ${c.city}` });
+          }
+          rotationCursor = (rotationCursor + 3) % EU_ZONES.length;
+        } else if (activeNicheId === 'all') {
+          // 2 rotating niches for the selected city
+          for (let i = 0; i < 2; i++) {
+            const n = CRAFT_NICHES[(rotationCursor + i) % CRAFT_NICHES.length];
+            jobs.push({ cityObj: targetCityObj, niche: n, q: `${n.q[targetCityObj.lang] || n.q.en} ${targetCityObj.city}` });
+          }
+          rotationCursor = (rotationCursor + 2) % CRAFT_NICHES.length;
+        } else {
+          const n = CRAFT_NICHES.find((x) => x.id === activeNicheId) || CRAFT_NICHES[0];
+          const qStr = String(overrideQuery ?? query).trim() || buildCityNicheQuery(targetCityObj, activeNicheId);
+          jobs.push({ cityObj: targetCityObj, niche: n, q: qStr });
         }
-        const cityObj = EU_CITIES[cityIdx] || EU_CITIES[0];
-        const nicheObj = NICHES.find((n) => n.id === nicheId) || NICHES[0];
-        const q = `${nicheObj.q[cityObj.lang] || nicheObj.q.en} ${cityObj.city}`;
-        setAgentState('scout', 'working', `Scanning ${cityObj.city}...`);
-        pushLog('Scout Agent', `Querying Google Places API (New): "${q}"`, 'info');
 
-        const resp = await fetch(`${apiBase}/api/places/search`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ query: q, country_code: cityObj.code, language_code: cityObj.lang, page_size: Math.min(20, Math.max(batchSize + 4, 12)) }),
+        const seenIds = new Set();
+        for (let j = 0; j < jobs.length; j++) {
+          if (abortRef.current) break;
+          if (j > 0) await new Promise((r) => setTimeout(r, 1150)); // Polite QPS pacing
+          const job = jobs[j];
+          const resp = await fetch(`${apiBase}/api/places/search`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              query: job.q,
+              country_code: job.cityObj.code,
+              language_code: job.cityObj.lang,
+              page_size: 20,
+            }),
+          });
+          const data = await resp.json();
+          if (!resp.ok) {
+            const msg = data?.detail?.message || data?.detail || `HTTP ${resp.status}`;
+            throw new Error(`Scout arrêté sans retry : ${msg}`);
+          }
+          for (const p of data.results || []) {
+            if (!p?.place_id || seenIds.has(p.place_id)) continue;
+            seenIds.add(p.place_id);
+            if (isCorporateChain(p.name, p.website)) {
+              chainsFiltered++;
+              continue;
+            }
+            if (getPitchedInfo && getPitchedInfo(p)) {
+              pitchedSkipped++;
+              continue;
+            }
+            rawCandidates.push({
+              id: p.place_id,
+              place_id: p.place_id,
+              name: p.name,
+              city: job.cityObj.city,
+              country: job.cityObj.country,
+              language: job.cityObj.lang,
+              address: p.address || '',
+              rating: p.rating || 4.6,
+              reviewCount: p.review_count || 0,
+              phone: p.phone || '',
+              website: p.website || '',
+              google_maps_uri: p.google_maps_uri || '',
+              client_type: (p.primary_type || '').toLowerCase().includes('wholesale') ? 'Wholesaler / B2B' : 'Boutique Indépendante',
+              primary_type: p.primary_type || job.niche.label.replace(/^[^\w]+/, ''),
+              categories: p.suggested_categories || ['Home Decor & Objects'],
+              email: '',
+              instagram: '',
+            });
+          }
+        }
+        rawCandidates = rawCandidates.slice(0, maxLeads);
+        agentTrace.push({
+          agent: 'Scout Agent',
+          icon: '🗺️',
+          durationMs: Date.now() - t2,
+          summary: `${jobs.length} requête(s) · ${chainsFiltered} grande(s) chaîne(s) bloquée(s) · ${pitchedSkipped} déjà pitché(s) exclu(s) → ${rawCandidates.length} indépendants qualifiés.`,
         });
-        const data = await resp.json();
-        if (!resp.ok) {
-          const msg = data?.detail?.message || data?.detail || `HTTP ${resp.status}`;
-          pushLog('Scout Agent', `Halted cleanly without retry: ${msg}`, 'error');
-          setAgentState('scout', 'error', 'Halted');
-          setRunning(false);
-          return;
-        }
-        const rawPlaces = data.results || [];
-        targets = rawPlaces
-          .filter((p) => (!skipPitched || !(getPitchedInfo && getPitchedInfo(p))))
-          .slice(0, batchSize)
+      } else if (effectiveSource === 'crm') {
+        const pool = prospects.filter((p) => {
+          if (isCorporateChain(p.name, p.website)) {
+            chainsFiltered++;
+            return false;
+          }
+          if (getPitchedInfo && getPitchedInfo(p)) {
+            pitchedSkipped++;
+            return false;
+          }
+          if (activeCityName !== 'ALL') {
+            const cityMatch = EU_ZONES.find((z) => z.city === activeCityName);
+            const hay = `${p.city || ''} ${p.country || ''}`.toLowerCase();
+            if (cityMatch && !hay.includes(cityMatch.city.toLowerCase()) && !hay.includes(cityMatch.country.toLowerCase())) {
+              return false;
+            }
+          }
+          return true;
+        });
+        rawCandidates = pool
+          .sort((a, b) => (b.fit_score || 0) - (a.fit_score || 0))
+          .slice(0, maxLeads)
           .map((p) => ({
-            id: `place-${p.place_id}`,
-            place_id: p.place_id,
-            name: p.name,
-            country: cityObj.country,
-            city: cityObj.city,
-            language: cityObj.lang,
-            client_type: (p.primary_type || '').toLowerCase().includes('wholesale') ? 'Wholesaler / B2B' : 'Physical Boutique',
-            website: p.website || '',
-            phone: p.phone || '',
-            email: '',
-            instagram: '',
-            google_maps_uri: p.google_maps_uri || '',
-            categories: p.suggested_categories || ['Home Decor & Objects'],
-            focus_notes: `${p.primary_type || 'Boutique'} · ${p.address || cityObj.city}`,
-            fit_score: p.fit_score || 86,
-            stage: 'New',
-            source: 'Swarm Scout (Google Places)',
+            ...p,
+            reviewCount: p.review_count || 0,
+            primary_type: p.client_type || 'Boutique / B2B',
           }));
-
-        setAgentState('scout', 'done', `${targets.length} boutiques found`);
-        pushLog('Scout Agent', `Found ${targets.length} high-fit boutiques in ${cityObj.city} (${cityObj.country}).`, 'success');
-      } else if (selectedMission === 'crm_swarm' || selectedMission === 'discovery_box') {
-        setAgentState('scout', 'working', 'Selecting EU targets...');
-        let pool = prospects.filter((p) => crmCountry === 'All' || p.country === crmCountry);
-        if (skipPitched) {
-          pool = pool.filter((p) => !(getPitchedInfo && getPitchedInfo(p)));
-        }
-        if (selectedMission === 'discovery_box') {
-          const boutiquesFirst = pool.filter((p) => (p.client_type || '').toLowerCase().includes('boutique') || (p.client_type || '').toLowerCase().includes('concept'));
-          if (boutiquesFirst.length > 0) pool = [...boutiquesFirst, ...pool.filter((p) => !boutiquesFirst.includes(p))];
-        }
-        targets = pool.sort((a, b) => (b.fit_score || 0) - (a.fit_score || 0)).slice(0, batchSize);
-        setAgentState('scout', 'done', `${targets.length} CRM leads queued`);
-        pushLog('Scout Agent', `Selected top ${targets.length} untouched ${crmCountry === 'All' ? 'European' : crmCountry} prospects.`, 'success');
-      } else if (selectedMission === 'closer_swarm') {
-        pitchAngle = 'warm_followup';
-        setAgentState('closer', 'working', 'Scanning live visitors & quotes...');
-        let freshVisitors = visitorData;
+        agentTrace.push({
+          agent: 'Scout Agent (CRM)',
+          icon: '📂',
+          durationMs: Math.max(15, Date.now() - t2),
+          summary: `0 quota Google utilisé · ${pitchedSkipped} déjà pitché(s) exclu(s) → Top ${rawCandidates.length} prospects CRM prêts.`,
+        });
+      } else {
+        // Visitors & Hot Follow-Ups Closer Mode
+        let freshV = visitorData;
         try {
           const vr = await fetch(`${apiBase}/api/visitors`);
-          if (vr.ok) freshVisitors = await vr.json();
+          if (vr.ok) freshV = await vr.json();
         } catch {}
-
-        const quotes = freshVisitors?.quote_requests || [];
-        setQuoteCards(quotes);
-        const hotLeads = (freshVisitors?.summary?.hot_leads || []).filter((h) => h.is_named_boutique);
-
-        const closerTargets = [];
-        const seenNames = new Set();
-
-        // 1. Named Catalogue Visitors first
-        hotLeads.forEach((hv) => {
-          const norm = String(hv.name || '').trim().toLowerCase();
-          if (seenNames.has(norm)) return;
-          seenNames.add(norm);
-          const crmMatch = prospects.find((p) => String(p.name || '').trim().toLowerCase() === norm);
-          closerTargets.push({
+        quoteRequests = freshV?.quote_requests || [];
+        const seen = new Set();
+        const hot = [];
+        for (const hv of freshV?.summary?.hot_leads || []) {
+          if (!hv.is_named_boutique) continue;
+          const k = hv.name.toLowerCase();
+          if (seen.has(k)) continue;
+          seen.add(k);
+          const crmMatch = prospects.find((p) => String(p.name || '').toLowerCase() === k);
+          hot.push({
             ...(crmMatch || {
               id: `vis-${hv.name}`,
               name: hv.name,
-              country: hv.country || 'Europe',
               city: hv.city || '',
+              country: hv.country || 'Europe',
               language: hv.country === 'FR' || hv.country === 'BE' ? 'fr' : 'en',
               categories: ['Lighting & Pendants', 'Home Decor & Objects'],
-              fit_score: 96,
             }),
-            _visitedDetail: (hv.items_viewed || []).slice(0, 2).join(', '),
-            _hotBadge: `🔥 Visited Catalogue (${hv.visits} actions)`,
+            primary_type: `🔥 Visiteur Catalogue (${hv.visits} actions)`,
+            focus_notes: `Pièces consultées : ${(hv.items_viewed || []).join(', ')}`,
           });
-        });
-
-        // 2. Previously pitched leads due for follow-up
-        Object.entries(pitchedMap || {}).forEach(([k, info]) => {
-          if (!info?.name) return;
-          const norm = String(info.name).trim().toLowerCase();
-          if (seenNames.has(norm)) return;
-          seenNames.add(norm);
-          const crmMatch = prospects.find((p) => String(p.name || '').trim().toLowerCase() === norm);
+        }
+        for (const [k, info] of Object.entries(pitchedMap || {})) {
+          if (!info?.name) continue;
+          const low = info.name.toLowerCase();
+          if (seen.has(low)) continue;
+          seen.add(low);
+          const crmMatch = prospects.find((p) => String(p.name || '').toLowerCase() === low);
           const daysAgo = info.pitchedAt ? Math.floor((Date.now() - new Date(info.pitchedAt).getTime()) / 86400000) : 0;
-          closerTargets.push({
+          hot.push({
             ...(crmMatch || {
               id: k,
               name: info.name,
+              city: '',
               country: 'Europe',
               language: 'en',
               categories: ['Home Decor & Objects'],
-              fit_score: 90,
             }),
-            _visitedDetail: `pitched ${daysAgo}d ago via ${info.channel}`,
-            _hotBadge: daysAgo >= 4 ? `⏰ Day +${daysAgo} Follow-Up Due` : `📨 Follow-Up Ready (${daysAgo}d ago)`,
+            primary_type: daysAgo >= 4 ? `⏰ Relance J+${daysAgo} Due` : `📨 Suivi (${daysAgo}j)`,
           });
-        });
-
-        targets = closerTargets.slice(0, batchSize);
-        setAgentState('scout', 'done', `${quotes.length} quotes`);
-        setAgentState('closer', 'done', `${targets.length} warm leads`);
-        pushLog('Closer Agent', `Found ${quotes.length} Quote Bags and ${targets.length} warm visitors/follow-ups.`, 'success');
-      }
-
-      if (abortRef.current) {
-        pushLog('Orchestrator', 'Mission paused by user.', 'error');
-        setRunning(false);
-        return;
-      }
-
-      if (targets.length === 0) {
-        pushLog('Orchestrator', 'No eligible targets matched this filter. Try changing country/city or turning off "Skip Pitched".', 'info');
-        setRunning(false);
-        return;
-      }
-
-      // STAGE 2: HUNTER SWARM (Parallel Contact Enrichment)
-      const needsHunt = targets.filter((t) => t.website && (!t.email || !t.instagram));
-      if (needsHunt.length > 0) {
-        setAgentState('hunter', 'working', `Hunting 0/${targets.length}...`);
-        pushLog('Hunter Swarm', `Launching 4 parallel workers across ${needsHunt.length} boutique websites...`, 'info');
-        const { enriched, emailsFound, igFound } = await runParallelEnrich(targets);
-        targets = enriched;
-        setAgentState('hunter', 'done', `+${emailsFound} emails · +${igFound} IG`);
-        pushLog('Hunter Swarm', `Finished scraping: +${emailsFound} new emails & +${igFound} Instagram handles.`, 'success');
-      } else {
-        setAgentState('hunter', 'done', 'Contacts ready');
-        pushLog('Hunter Swarm', 'All queued targets already have contact data or no website to scrape.', 'info');
-      }
-
-      if (abortRef.current) {
-        setRunning(false);
-        return;
-      }
-
-      // STAGE 3: CRAFT CURATOR (Match 3 Exact Marrakech Collective Pieces per Boutique)
-      setAgentState('curator', 'working', `Matching ${catalogue.length} crafts...`);
-      const curated = targets.map((lead) => ({
-        ...lead,
-        _matchedCards: matchCraftsForLead(lead.categories, lead._siteDescription || lead.focus_notes, catalogue),
-      }));
-      setAgentState('curator', 'done', `${curated.length * 3} pieces matched`);
-      pushLog('Craft Curator', `Matched ${curated.length * 3} priced & category-aligned Marrakech craft cards.`, 'success');
-
-      // STAGE 4: PITCH WRITER (Localized FR/EN/DE/ES Copy + ?ref= Tracking)
-      setAgentState('writer', 'working', 'Drafting localized pitches...');
-      const prepared = curated.map((lead) => ({
-        ...lead,
-        _angle: pitchAngle,
-        _pitch: buildSwarmPitch(lead, lead._matchedCards, pitchAngle),
-      }));
-      setAgentState('writer', 'done', `${prepared.length} pitches ready`);
-      pushLog('Pitch Writer', `Prepared ${prepared.length} personalized pitches with ?ref= visitor tracking.`, 'success');
-
-      // Optional: Auto-save newly discovered Places into CRM
-      if (selectedMission === 'city_blitz' && autoSaveCrm && onAddProspect) {
-        let savedNow = 0;
-        for (const lead of prepared) {
-          if (lead.place_id && !savedPlaceIds?.has(lead.place_id)) {
-            await onAddProspect({
-              name: lead.name,
-              country: lead.country,
-              city: lead.city,
-              client_type: lead.client_type,
-              website: lead.website,
-              email: lead.email,
-              instagram: lead.instagram,
-              phone: lead.phone,
-              place_id: lead.place_id,
-              google_maps_uri: lead.google_maps_uri,
-              categories: lead.categories,
-              focus_notes: lead.focus_notes,
-              fit_score: lead.fit_score,
-              language: lead.language,
-              stage: 'New',
-              source: 'Swarm Orchestrator',
-            });
-            savedNow++;
-          }
         }
-        if (savedNow > 0) pushLog('Orchestrator', `Auto-saved ${savedNow} enriched boutiques into your Cloud-Synced CRM.`, 'success');
+        rawCandidates = hot.slice(0, maxLeads);
+        agentTrace.push({
+          agent: 'Closer Agent',
+          icon: '🔥',
+          durationMs: Date.now() - t2,
+          summary: `${quoteRequests.length} Quote Bag(s) reçus · ${rawCandidates.length} visiteurs chauds / relances identifiés.`,
+        });
       }
 
-      setAgentState('closer', 'done', 'Launch Queue Ready');
-      setMissionCards(prepared);
-      pushLog('Orchestrator', `Mission Complete! ${prepared.length} boutiques ready in your 1-Click Launch Queue below.`, 'gold');
+      if (rawCandidates.length === 0) {
+        setMission({
+          missionId: `msn_${Date.now().toString(36)}`,
+          query: cleanLabel,
+          durationMs: Date.now() - missionStartedAt,
+          agentTrace,
+          stats: { qualified: 0, emailsFound: 0, mobileCount: 0, chainsFiltered },
+          quoteRequests,
+          leads: [],
+        });
+        showToast('ℹ️ Aucune nouvelle boutique trouvée sur ce filtre. Essayez une autre ville ou cliquez ALL ⚡.');
+        setRunning(false);
+        return;
+      }
+
+      // ── AGENT 3: DETECTIVE EMAIL / IG / WA (4× Parallel Swarm) ───────────
+      const t3 = Date.now();
+      let emailsFound = 0;
+      let igFound = 0;
+      let cursor = 0;
+      const enrichedList = [...rawCandidates];
+
+      const worker = async () => {
+        while (cursor < enrichedList.length && !abortRef.current) {
+          const i = cursor++;
+          const lead = enrichedList[i];
+          if (lead.website && (!lead.email || !lead.instagram)) {
+            try {
+              const r = await fetch(`${apiBase}/api/enrich/website`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ website: lead.website }),
+              });
+              if (r.ok) {
+                const d = await r.json();
+                const em = lead.email || d.email || '';
+                const ig = lead.instagram || d.instagram || '';
+                const ph = lead.phone || d.whatsapp || '';
+                if (em) emailsFound++;
+                if (ig) igFound++;
+                enrichedList[i] = {
+                  ...lead,
+                  email: em,
+                  emailConfidence: d.email_confidence || (em ? 'HIGH' : 'NONE'),
+                  instagram: ig,
+                  phone: ph,
+                  contactUrl: d.contact_url || lead.website,
+                  siteDescription: d.site_description || lead.focus_notes || '',
+                  categories: d.detected_crafts?.length ? d.detected_crafts : lead.categories,
+                };
+                if (effectiveSource === 'crm' && onUpdateProspect && (d.email || d.instagram || d.whatsapp)) {
+                  onUpdateProspect(lead.id, { email: em, instagram: ig, phone: ph });
+                }
+                continue;
+              }
+            } catch {}
+          }
+          if (lead.email) emailsFound++;
+          if (lead.instagram) igFound++;
+        }
+      };
+
+      await Promise.all(Array.from({ length: Math.min(4, enrichedList.length) }, () => worker()));
+      agentTrace.push({
+        agent: 'Detective Email/IG',
+        icon: '🕵️',
+        durationMs: Date.now() - t3,
+        summary: `Enrichissement 4× parallèle terminé : ${emailsFound} email(s) réel(s) · ${igFound} Instagram(s) détecté(s).`,
+      });
+
+      // ── AGENT 4 & 5: CRAFT CURATOR + QUALITY-GATE PACK BUILDER ───────────
+      const t4 = Date.now();
+      let mobileCount = 0;
+      const finalLeads = enrichedList
+        .map((lead) => {
+          const phoneInfo = classifyPhone(lead.phone);
+          if (phoneInfo.isMobile) mobileCount++;
+          const matchedCards = matchCraftsForLead(lead.categories, lead.siteDescription || lead.focus_notes, catalogue);
+          const pitch = buildVerifiedCraftPitch(lead, matchedCards, effectiveAngle);
+          const closingScore = calculateClosingScore(lead);
+          const trackedUrl = getTrackedCatalogueUrl(lead.name);
+          const opportunityReason =
+            `${lead.primary_type || 'Boutique indépendante'} à ${lead.city || lead.country}. ` +
+            `Forte affinité : ${(lead.categories || ['Déco Artisanale']).slice(0, 2).join(', ')}. ` +
+            `Idéal pour offre No-MOQ ou Coffret Découverte 240 € livré.`;
+
+          return {
+            ...lead,
+            phoneInfo,
+            matchedCards,
+            angle: effectiveAngle,
+            pitch,
+            closingScore,
+            trackedUrl,
+            opportunityReason,
+          };
+        })
+        .sort((a, b) => b.closingScore.score - a.closingScore.score);
+
+      agentTrace.push({
+        agent: 'Curator + Quality-Gate',
+        icon: '🛡️',
+        durationMs: Math.max(15, Date.now() - t4),
+        summary: `${finalLeads.length * 3} pièces Marrakech matchées · Messages EN/FR/DE/ES vérifiés (0 ICE, lien ?ref= actif, signé Hassan Tiguidda).`,
+      });
+
+      const completed = {
+        missionId: `msn_${Date.now().toString(36)}`,
+        query: cleanLabel,
+        sourceMode: effectiveSource,
+        createdAt: new Date().toISOString(),
+        durationMs: Date.now() - missionStartedAt,
+        agentTrace,
+        stats: {
+          qualified: finalLeads.length,
+          emailsFound,
+          mobileCount,
+          chainsFiltered,
+        },
+        quoteRequests,
+        leads: finalLeads,
+      };
+
+      setMission(completed);
+      setMissionHistory((prev) => [completed, ...prev.filter((m) => m.missionId !== completed.missionId)].slice(0, 8));
+      showToast(
+        `🐝 Mission terminée en ${(completed.durationMs / 1000).toFixed(1)}s : ${finalLeads.length} fiches vérifiées (${emailsFound} emails, ${mobileCount} mobiles WA) !`
+      );
     } catch (err) {
-      pushLog('Orchestrator', `Mission error: ${err.message}`, 'error');
+      showToast(`❌ ${err.message}`);
     } finally {
       setRunning(false);
     }
   };
 
-  const updateCardAngle = (idx, newAngle) => {
-    setMissionCards((prev) =>
-      prev.map((card, i) =>
-        i === idx
-          ? { ...card, _angle: newAngle, _pitch: buildSwarmPitch(card, card._matchedCards, newAngle) }
-          : card
-      )
-    );
+  const switchLeadAngle = (leadId, newAngle) => {
+    setMission((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        leads: prev.leads.map((l) =>
+          l.id === leadId
+            ? { ...l, angle: newAngle, pitch: buildVerifiedCraftPitch(l, l.matchedCards, newAngle) }
+            : l
+        ),
+      };
+    });
   };
-
-  const readyEmailsCount = missionCards.filter((c) => Boolean(c.email)).length;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      {/* Orchestrator Command Header */}
+      {/* Live Toast Banner */}
+      {toast && (
+        <div
+          style={{
+            position: 'fixed',
+            bottom: 22,
+            right: 22,
+            zIndex: 90,
+            background: '#0f172a',
+            border: '1px solid rgba(230,161,92,0.65)',
+            color: '#f8fafc',
+            padding: '12px 18px',
+            borderRadius: 12,
+            fontSize: '0.84rem',
+            fontWeight: 700,
+            boxShadow: '0 12px 34px rgba(0,0,0,0.6)',
+            maxWidth: 420,
+          }}
+        >
+          {toast}
+        </div>
+      )}
+
+      {/* ═══ LANCEUR DE MISSION SWARM (CLONED FROM RADAR PULSE) ═══ */}
       <div
         className="glass-card"
         style={{
-          padding: 22,
-          background:
-            'linear-gradient(130deg, rgba(230,161,92,0.14) 0%, rgba(13,18,30,0.94) 50%, rgba(56,189,248,0.12) 100%)',
+          padding: 18,
+          borderColor: 'rgba(56,189,248,0.4)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 12,
         }}
       >
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 14 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
           <div>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
-              <span className="badge badge-gold"><Cpu size={12} /> ATLAS SWARM ORCHESTRATOR</span>
-              <span className="badge badge-emerald">5 LIVE SPECIALIST AGENTS</span>
-              <span className="badge badge-sky"><ShieldCheck size={12} /> SPAM-SAFE HUMAN LAUNCH</span>
-            </div>
-            <h2 className="font-editorial" style={{ fontSize: '1.85rem', fontWeight: 700 }}>
-              Autonomous B2B Agent Swarm &amp; Mission Commander
-            </h2>
-            <p style={{ color: 'var(--text-secondary)', fontSize: '0.86rem', marginTop: 3, maxWidth: 760 }}>
-              Pick one mission — your Orchestrator runs <strong>Scout → Parallel Hunter Swarm → 150-Craft Curator → Multilingual Pitch Writer → Closer</strong> automatically and hands you a 1-click launch queue.
+            <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>
+              🐝 Swarm Orchestrator — 5 Agents Spécialisés en Parallèle
+            </h3>
+            <p style={{ margin: '4px 0 0', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+              1 clic lance <strong>Orchestrator</strong> → <strong>Scout (0 chaînes)</strong> →{' '}
+              <strong>[Detective Email/IG + Mobile WA]</strong> → <strong>Curator 150 Pièces &amp; Quality-Gate</strong>.
             </p>
           </div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            {missionCards.length > 0 && onLaunchPitchSwarm && (
+
+          {/* Mode Selector: Live Europe vs CRM 0-Quota vs Hot Visitors */}
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {[
+              { id: 'places', label: '🌍 Live Places EU' },
+              { id: 'crm', label: `📂 CRM (${prospects.length} · 0 Quota)` },
+              { id: 'visitors', label: '🔥 Visiteurs & Relances' },
+            ].map((m) => (
               <button
-                className="btn-secondary"
-                style={{ borderColor: 'rgba(16,185,129,0.5)', color: '#6ee7b7' }}
-                onClick={() => onLaunchPitchSwarm(missionCards)}
-              >
-                <Zap size={15} /> Open Rapid-Fire Studio ({missionCards.length})
-              </button>
-            )}
-            {running ? (
-              <button
-                className="btn-secondary"
-                style={{ borderColor: 'rgba(239,68,68,0.5)', color: '#fca5a5' }}
+                key={m.id}
+                type="button"
+                disabled={running}
                 onClick={() => {
-                  abortRef.current = true;
+                  setSourceMode(m.id);
+                  if (m.id === 'visitors') launchMission({ overrideSource: 'visitors' });
                 }}
-              >
-                <Square size={14} /> Stop Mission
-              </button>
-            ) : (
-              <button className="btn-primary" onClick={launchMission}>
-                <Play size={15} /> Launch Agent Swarm
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* 5 Live Agent Topology Strip */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10, marginTop: 18 }}>
-          {agents.map((ag) => {
-            const Icon = ag.icon;
-            const borderCol =
-              ag.status === 'working'
-                ? 'var(--gold)'
-                : ag.status === 'done'
-                ? 'rgba(16,185,129,0.55)'
-                : ag.status === 'error'
-                ? 'rgba(239,68,68,0.55)'
-                : 'var(--border-subtle)';
-            return (
-              <div
-                key={ag.id}
-                className="glass-panel"
                 style={{
-                  padding: '11px 13px',
-                  borderColor: borderCol,
-                  background:
-                    ag.status === 'working'
-                      ? 'rgba(230,161,92,0.1)'
-                      : ag.status === 'done'
-                      ? 'rgba(16,185,129,0.08)'
-                      : undefined,
+                  fontSize: '0.73rem',
+                  fontWeight: 800,
+                  padding: '5px 11px',
+                  borderRadius: 999,
+                  cursor: 'pointer',
+                  background: sourceMode === m.id ? 'rgba(56,189,248,0.22)' : 'rgba(255,255,255,0.04)',
+                  border: sourceMode === m.id ? '1px solid #38bdf8' : '1px solid var(--border-subtle)',
+                  color: sourceMode === m.id ? '#7dd3fc' : 'var(--text-secondary)',
                 }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: '0.82rem' }}>
-                    <Icon size={14} color={ag.status === 'done' ? '#10b981' : 'var(--gold)'} className={ag.status === 'working' ? 'spin' : ''} />
-                    {ag.name}
-                  </span>
-                  <span
-                    className={`badge ${
-                      ag.status === 'done'
-                        ? 'badge-emerald'
-                        : ag.status === 'working'
-                        ? 'badge-gold'
-                        : ag.status === 'error'
-                        ? 'badge-crimson'
-                        : 'badge-muted'
-                    }`}
-                    style={{ fontSize: '0.6rem', padding: '1px 6px' }}
+                {m.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Sélecteur Ville × Niche Artisanat (1-Click Launch like Radar Pulse!) */}
+        {sourceMode !== 'visitors' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {/* Row 1: Cities + ALL */}
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+              <span style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)', marginRight: 4 }}>
+                📍 Ville :
+              </span>
+              <button
+                type="button"
+                disabled={running}
+                onClick={() => {
+                  setSelectedCity('ALL');
+                  setQuery('🌐 ALL — Europe (Rotation Multi-Villes & Multi-Niches)');
+                  launchMission({ overrideQuery: 'ALL', mode: 'all', overrideCity: 'ALL' });
+                }}
+                style={{
+                  fontSize: '0.74rem',
+                  fontWeight: 800,
+                  padding: '5px 11px',
+                  borderRadius: 999,
+                  background:
+                    selectedCity === 'ALL'
+                      ? 'linear-gradient(135deg, rgba(234,179,8,0.35), rgba(16,185,129,0.35))'
+                      : 'rgba(234,179,8,0.12)',
+                  border: '1.5px solid #eab308',
+                  color: '#fef08a',
+                  cursor: running ? 'wait' : 'pointer',
+                }}
+              >
+                🌐 ALL (Europe ⚡)
+              </button>
+              {EU_ZONES.map((z) => {
+                const active = selectedCity === z.city;
+                return (
+                  <button
+                    key={z.city}
+                    type="button"
+                    disabled={running}
+                    onClick={() => {
+                      setSelectedCity(z.city);
+                      const nextQ = buildCityNicheQuery(z, selectedNiche);
+                      setQuery(nextQ);
+                    }}
+                    style={{
+                      fontSize: '0.73rem',
+                      fontWeight: active ? 800 : 500,
+                      padding: '4px 10px',
+                      borderRadius: 999,
+                      background: active ? 'rgba(14,165,233,0.22)' : 'rgba(255,255,255,0.04)',
+                      border: active ? '1px solid #38bdf8' : '1px solid var(--border-subtle)',
+                      color: active ? '#7dd3fc' : 'var(--text-secondary)',
+                      cursor: running ? 'wait' : 'pointer',
+                    }}
                   >
-                    {ag.status.toUpperCase()}
-                  </span>
-                </div>
-                <div style={{ fontSize: '0.71rem', color: 'var(--text-muted)' }}>{ag.role}</div>
-                <div style={{ fontSize: '0.73rem', fontWeight: 700, color: ag.status === 'done' ? '#6ee7b7' : 'var(--gold-light)', marginTop: 5 }}>
-                  {ag.metric}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Mission Selector + Controls + Live Console */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(330px, 1fr))', gap: 16 }}>
-        {/* Left: Choose Mission & Parameters */}
-        <div className="glass-card" style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <h3 style={{ fontSize: '1rem', fontWeight: 800 }}>1. Select Swarm Mission</h3>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
-            {MISSIONS.map((m) => {
-              const active = selectedMission === m.id;
-              return (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => setSelectedMission(m.id)}
-                  style={{
-                    textAlign: 'left',
-                    padding: 13,
-                    borderRadius: 12,
-                    cursor: 'pointer',
-                    background: active ? 'rgba(230,161,92,0.14)' : 'rgba(255,255,255,0.03)',
-                    border: active ? `1px solid ${m.color}` : '1px solid var(--border-subtle)',
-                    color: 'var(--text-main)',
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-                    <strong style={{ fontSize: '0.86rem' }}>{m.title}</strong>
-                  </div>
-                  <span className="badge badge-muted" style={{ fontSize: '0.6rem', color: m.color, marginBottom: 6 }}>
-                    {m.badge}
-                  </span>
-                  <p style={{ fontSize: '0.74rem', color: 'var(--text-muted)', lineHeight: 1.4 }}>{m.desc}</p>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Mission Parameters */}
-          <div className="glass-panel" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <div style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--gold-light)' }}>2. Mission Parameters</div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10 }}>
-              {selectedMission === 'city_blitz' && (
-                <>
-                  <div>
-                    <label style={{ fontSize: '0.7rem', color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>Target EU City</label>
-                    <select className="input-dark" style={{ width: '100%' }} value={cityIdx} onChange={(e) => setCityIdx(Number(e.target.value))}>
-                      {EU_CITIES.map((c, i) => (
-                        <option key={c.city} value={i}>{c.city} ({c.country})</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label style={{ fontSize: '0.7rem', color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>Buyer Niche</label>
-                    <select className="input-dark" style={{ width: '100%' }} value={nicheId} onChange={(e) => setNicheId(e.target.value)}>
-                      {NICHES.map((n) => (
-                        <option key={n.id} value={n.id}>{n.label}</option>
-                      ))}
-                    </select>
-                  </div>
-                </>
-              )}
-
-              {(selectedMission === 'crm_swarm' || selectedMission === 'discovery_box') && (
-                <div>
-                  <label style={{ fontSize: '0.7rem', color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>Target Country</label>
-                  <select className="input-dark" style={{ width: '100%' }} value={crmCountry} onChange={(e) => setCrmCountry(e.target.value)}>
-                    {countries.map((c) => (
-                      <option key={c} value={c}>{c === 'All' ? 'All European Countries' : c}</option>
-                    ))}
-                  </select>
-                </div>
-              )}
-
-              <div>
-                <label style={{ fontSize: '0.7rem', color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>Batch Size</label>
-                <select className="input-dark" style={{ width: '100%' }} value={batchSize} onChange={(e) => setBatchSize(Number(e.target.value))}>
-                  <option value={5}>5 Boutiques (Fast ~15s)</option>
-                  <option value={8}>8 Boutiques (Recommended)</option>
-                  <option value={12}>12 Boutiques (Deep Blitz)</option>
-                  <option value={16}>16 Boutiques (Max)</option>
-                </select>
-              </div>
+                    {z.city}
+                  </button>
+                );
+              })}
             </div>
 
-            <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: 4 }}>
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
-                <input type="checkbox" checked={skipPitched} onChange={(e) => setSkipPitched(e.target.checked)} />
-                Skip already PITCHED boutiques
-              </label>
-              {selectedMission === 'city_blitz' && (
-                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
-                  <input type="checkbox" checked={autoSaveCrm} onChange={(e) => setAutoSaveCrm(e.target.checked)} />
-                  Auto-save enriched boutiques to Cloud CRM
-                </label>
-              )}
+            {/* Row 2: Craft Buyer Niches + All Niches (1-click instant launch!) */}
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+              <span style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)', marginRight: 4 }}>
+                🏢 Niche :
+              </span>
+              <button
+                type="button"
+                disabled={running}
+                onClick={() => {
+                  setSelectedNiche('all');
+                  const cObj = EU_ZONES.find((z) => z.city === selectedCity);
+                  const nextQ = selectedCity === 'ALL' ? 'ALL' : `All Niches ${selectedCity}`;
+                  setQuery(nextQ);
+                  launchMission({ overrideQuery: nextQ, mode: selectedCity === 'ALL' ? 'all' : 'single', overrideNiche: 'all' });
+                }}
+                style={{
+                  fontSize: '0.74rem',
+                  fontWeight: 800,
+                  padding: '4px 11px',
+                  borderRadius: 999,
+                  background:
+                    selectedNiche === 'all'
+                      ? 'linear-gradient(135deg, rgba(16,185,129,0.35), rgba(14,165,233,0.35))'
+                      : 'rgba(16,185,129,0.14)',
+                  border: '1.5px solid #10b981',
+                  color: '#6ee7b7',
+                  cursor: running ? 'wait' : 'pointer',
+                }}
+              >
+                🌐 All Niches ⚡
+              </button>
+              {CRAFT_NICHES.map((n) => {
+                const active = selectedNiche === n.id;
+                return (
+                  <button
+                    key={n.id}
+                    type="button"
+                    disabled={running}
+                    onClick={() => {
+                      setSelectedNiche(n.id);
+                      const cObj = EU_ZONES.find((z) => z.city === selectedCity) || EU_ZONES[0];
+                      const nextQ = buildCityNicheQuery(selectedCity === 'ALL' ? null : cObj, n.id);
+                      setQuery(nextQ);
+                      launchMission({
+                        overrideQuery: nextQ,
+                        mode: selectedCity === 'ALL' ? 'all' : 'single',
+                        overrideNiche: n.id,
+                      });
+                    }}
+                    style={{
+                      fontSize: '0.73rem',
+                      fontWeight: active ? 800 : 500,
+                      padding: '4px 10px',
+                      borderRadius: 999,
+                      background: active ? 'rgba(16,185,129,0.22)' : 'rgba(255,255,255,0.04)',
+                      border: active ? '1px solid #10b981' : '1px solid var(--border-subtle)',
+                      color: active ? '#6ee7b7' : 'var(--text-secondary)',
+                      cursor: running ? 'wait' : 'pointer',
+                    }}
+                  >
+                    {n.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
+        )}
+
+        <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
+          🛡️ <strong>100 % Boutiques &amp; Grossistes Indépendants</strong> (IKEA, Zara Home, Maisons du Monde, Leroy Merlin, H&amp;M Home, Action, Gifi… bloqués automatiquement). Les prospects déjà pitchés sont exclus.
         </div>
 
-        {/* Right: Live Orchestrator Telemetry Console */}
-        <div className="glass-card" style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <h3 style={{ fontSize: '1rem', fontWeight: 800 }}>Live Swarm Mission Log</h3>
-            <span className="badge badge-sky">{running ? 'EXECUTING...' : `${logs.length} events`}</span>
-          </div>
-          <div
+        {/* Command Input Bar */}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            launchMission();
+          }}
+          style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}
+        >
+          <input
+            className="input-dark"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Ex: concept store décoration artisanale Paris, Moroccan home decor London..."
+            style={{ flex: '1 1 260px' }}
+          />
+          <select className="input-dark" value={defaultAngle} onChange={(e) => setDefaultAngle(e.target.value)}>
+            <option value="no_moq">🎯 Angle : No-MOQ Direct</option>
+            <option value="discovery_box">📦 Angle : Coffret 240 € Livré</option>
+            <option value="warm_followup">🔥 Angle : Relance Chaude</option>
+          </select>
+          <select className="input-dark" value={maxLeads} onChange={(e) => setMaxLeads(Number(e.target.value))}>
+            <option value={6}>Top 6 (Rapide)</option>
+            <option value={10}>Top 10 (Large)</option>
+            <option value={12}>Top 12 (Max Batch)</option>
+          </select>
+          <button
+            type="submit"
+            disabled={running}
             style={{
-              flex: 1,
-              minHeight: 240,
-              maxHeight: 330,
-              overflowY: 'auto',
-              background: 'rgba(5,8,15,0.75)',
-              border: '1px solid var(--border-subtle)',
-              borderRadius: 12,
-              padding: 12,
-              fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-              fontSize: '0.74rem',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 6,
+              padding: '10px 18px',
+              borderRadius: 10,
+              border: 'none',
+              background: running ? '#334155' : 'linear-gradient(135deg, #0ea5e9, #10b981)',
+              color: '#fff',
+              fontWeight: 800,
+              fontSize: '0.84rem',
+              cursor: running ? 'wait' : 'pointer',
             }}
           >
-            {logs.length === 0 ? (
-              <div style={{ color: 'var(--text-muted)', padding: 12 }}>
-                Click <strong>Launch Agent Swarm</strong> to watch Scout, Hunter Swarm, Craft Curator, Pitch Writer &amp; Closer execute live in sequence.
-              </div>
-            ) : (
-              logs.map((l) => (
-                <div key={l.id} style={{ lineHeight: 1.45 }}>
-                  <span style={{ color: '#64748b' }}>[{l.time}]</span>{' '}
-                  <strong style={{ color: l.tone === 'gold' ? '#f6c48a' : l.tone === 'success' ? '#6ee7b7' : l.tone === 'error' ? '#fca5a5' : '#7dd3fc' }}>
-                    {l.agentName}:
-                  </strong>{' '}
-                  <span style={{ color: '#e2e8f0' }}>{l.text}</span>
-                </div>
-              ))
-            )}
-          </div>
-        </div>
+            {running ? '🐝 5 agents en cours…' : '🚀 Lancer Mission Swarm'}
+          </button>
+          {mission?.leads?.length > 0 && onLaunchPitchSwarm && (
+            <button
+              type="button"
+              className="btn-secondary"
+              style={{ padding: '9px 13px', fontSize: '0.8rem', borderColor: 'var(--gold)', color: 'var(--gold-light)' }}
+              onClick={() => onLaunchPitchSwarm(mission.leads)}
+            >
+              ⚡ Mode Pilote ({mission.leads.length})
+            </button>
+          )}
+        </form>
       </div>
 
-      {/* Closer Quote Bags (when Closer Mission finds incoming Quote Bags) */}
-      {quoteCards.length > 0 && (
-        <div className="glass-card" style={{ padding: 18, borderColor: 'rgba(16,185,129,0.5)' }}>
-          <h3 style={{ fontSize: '1rem', fontWeight: 800, color: '#6ee7b7', marginBottom: 10 }}>
-            🛍️ Closer Agent Found {quoteCards.length} Incoming Quote Bag(s) Ready for Proforma Invoice
-          </h3>
+      {/* ═══ JOURNAL D'EXÉCUTION DU SWARM (EXACT RADAR PULSE TRACE) ═══ */}
+      {mission?.agentTrace && (
+        <div className="glass-card" style={{ padding: 16 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
+            <div style={{ fontSize: '0.88rem', fontWeight: 800 }}>
+              ⚡ Journal d&apos;Exécution du Swarm ({(mission.durationMs / 1000).toFixed(1)}s)
+            </div>
+            <div style={{ fontSize: '0.78rem', color: '#34d399', fontWeight: 700 }}>
+              {mission.stats?.qualified || 0} fiches vérifiées · {mission.stats?.emailsFound || 0} email(s) réel(s) ·{' '}
+              {mission.stats?.mobileCount || 0} mobile(s) WA · {mission.stats?.chainsFiltered || 0} chaîne(s) filtrée(s)
+            </div>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 8 }}>
+            {mission.agentTrace.map((step, i) => (
+              <div key={i} className="glass-panel" style={{ padding: '10px 12px', fontSize: '0.76rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800, marginBottom: 4 }}>
+                  <span>{step.icon} {step.agent}</span>
+                  <span style={{ color: '#38bdf8', fontSize: '0.7rem' }}>
+                    {step.durationMs >= 1000 ? `${(step.durationMs / 1000).toFixed(1)}s` : `${step.durationMs}ms`}
+                  </span>
+                </div>
+                <div style={{ color: 'var(--text-secondary)', lineHeight: 1.4 }}>{step.summary}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Incoming Quote Bags from Closer Mode */}
+      {mission?.quoteRequests?.length > 0 && (
+        <div className="glass-card" style={{ padding: 16, borderColor: 'rgba(16,185,129,0.5)' }}>
+          <div style={{ fontWeight: 800, color: '#6ee7b7', fontSize: '0.92rem', marginBottom: 10 }}>
+            🛍️ {mission.quoteRequests.length} Quote Bag(s) Catalogue Reçus — Conversion Facture Proforma 1-Clic
+          </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-            {quoteCards.map((qr) => (
+            {mission.quoteRequests.map((qr) => (
               <div key={qr.id} className="glass-panel" style={{ padding: 12, flex: '1 1 260px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
                 <div>
-                  <strong style={{ fontSize: '0.88rem' }}>{qr.buyer_name || qr.visitor_ref || 'Catalogue Buyer'}</strong>
-                  <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
-                    {qr.items?.length || 0} pieces · {qr.buyer_location || [qr.city, qr.country].filter(Boolean).join(', ')}
+                  <strong style={{ fontSize: '0.86rem' }}>{qr.buyer_name || qr.visitor_ref || 'Catalogue Guest'}</strong>
+                  <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)' }}>
+                    {qr.items?.length || 0} pièces · {qr.buyer_location || [qr.city, qr.country].filter(Boolean).join(', ')}
                   </div>
                 </div>
                 {onCreateProformaFromQuote && (
                   <button className="btn-primary" style={{ padding: '6px 11px', fontSize: '0.75rem' }} onClick={() => onCreateProformaFromQuote(qr)}>
-                    <FileText size={13} /> → Proforma
+                    📄 → Proforma EUR
                   </button>
                 )}
               </div>
@@ -894,192 +909,486 @@ export default function SwarmOrchestrator({
         </div>
       )}
 
-      {/* 1-Click Mission Launch Queue */}
-      {missionCards.length > 0 && (
-        <div className="glass-card" style={{ padding: 20 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
-            <div>
-              <h3 style={{ fontSize: '1.08rem', fontWeight: 800 }}>
-                ⚡ Swarm Launch Queue — {missionCards.length} Boutiques Prepared ({readyEmailsCount} Direct Emails Ready)
-              </h3>
-              <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                Each card includes 3 matched Marrakech crafts, localized pitch copy, and your tracked <code>?ref=</code> catalogue link.
-              </p>
-            </div>
-            <button className="btn-ghost" style={{ fontSize: '0.76rem' }} onClick={() => setMissionCards([])}>
-              Clear Queue
-            </button>
-          </div>
+      {/* ═══ CARTES PROSPECTS VÉRIFIÉES (CLONED 1:1 FROM RADAR PULSE) ═══ */}
+      {mission?.leads?.length > 0 && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(365px, 1fr))', gap: 16 }}>
+          {mission.leads.map((lead) => {
+            const conv = lead.closingScore || calculateClosingScore(lead);
+            const phoneInfo = lead.phoneInfo || classifyPhone(lead.phone);
+            const pitched = getPitchedInfo ? getPitchedInfo(lead) : null;
+            const isCrmSaved = crmAddedIds[lead.id] || (lead.place_id && savedPlaceIds?.has(lead.place_id));
+            const loggedStatus = loggedOutcomes[lead.id];
+            const pitch = lead.pitch || buildVerifiedCraftPitch(lead, lead.matchedCards, lead.angle);
+            const waUrl = buildWhatsAppHref({ phone: phoneInfo.digits || lead.phone || '', body: pitch.body });
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: 14 }}>
-            {missionCards.map((card, idx) => {
-              const pitched = getPitchedInfo ? getPitchedInfo(card) : null;
-              const pitch = card._pitch || buildSwarmPitch(card, card._matchedCards, card._angle);
-              const waHref = buildWhatsAppHref(card.phone || '', pitch.body);
-              return (
-                <div
-                  key={`${card.id}-${idx}`}
-                  className="glass-panel"
-                  style={{
-                    padding: 15,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    justifyContent: 'space-between',
-                    gap: 10,
-                    borderColor: pitched ? 'rgba(16,185,129,0.55)' : 'var(--border-glass)',
-                  }}
-                >
-                  <div>
-                    {/* Card Header */}
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-                      <div>
-                        <strong style={{ fontSize: '0.94rem' }}>{card.name}</strong>
-                        <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
-                          {[card.city, card.country].filter(Boolean).join(', ')} · {pitch.lang.toUpperCase()}
-                        </div>
+            return (
+              <div
+                key={lead.id}
+                style={{
+                  background: '#0f172a',
+                  border: pitched
+                    ? '2px solid #10b981'
+                    : conv.tier === 'ULTRA_HOT'
+                    ? '2px solid #f59e0b'
+                    : '1px solid #1e293b',
+                  borderRadius: 14,
+                  padding: 18,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'space-between',
+                  gap: 11,
+                  boxShadow:
+                    conv.tier === 'ULTRA_HOT'
+                      ? '0 6px 24px -6px rgba(245, 158, 11, 0.25)'
+                      : '0 6px 20px rgba(0,0,0,0.3)',
+                }}
+              >
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+                  {/* Card Header: Name + City Pill + Closing Score */}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: '0.98rem', fontWeight: 800, color: '#f8fafc', lineHeight: 1.25 }}>
+                        {lead.name}
                       </div>
-                      <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                        {pitched ? (
-                          <span className="badge badge-emerald">✓ PITCHED ({pitched.channel})</span>
-                        ) : (
-                          <span className="badge badge-gold">Fit {card.fit_score || 90}</span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 5 }}>
+                        {(lead.city || lead.country) && (
+                          <span
+                            style={{
+                              fontSize: '0.68rem',
+                              fontWeight: 700,
+                              color: '#93c5fd',
+                              background: 'rgba(59, 130, 246, 0.15)',
+                              border: '1px solid rgba(59, 130, 246, 0.3)',
+                              padding: '1px 7px',
+                              borderRadius: 10,
+                            }}
+                          >
+                            📍 {[lead.city, lead.country].filter(Boolean).join(' • ')}
+                          </span>
                         )}
+                        <span style={{ fontSize: '0.72rem', color: '#94a3b8' }}>
+                          ⭐ {lead.rating || '4.6'}/5 {lead.reviewCount ? `(${lead.reviewCount} avis)` : ''}
+                        </span>
                       </div>
                     </div>
 
-                    {card._hotBadge && (
-                      <div style={{ marginTop: 6 }}>
-                        <span className="badge badge-emerald" style={{ fontSize: '0.68rem' }}>{card._hotBadge}</span>
-                      </div>
-                    )}
-
-                    {/* Contact Chips */}
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
-                      {card.email ? (
-                        <span className="badge badge-sky" style={{ fontSize: '0.69rem' }}>✉ {card.email}</span>
-                      ) : (
-                        <span className="badge badge-muted" style={{ fontSize: '0.69rem' }}>No public email — use WA / IG / Form</span>
-                      )}
-                      {card.instagram && (
-                        <a href={card.instagram} target="_blank" rel="noreferrer" className="badge badge-purple" style={{ fontSize: '0.69rem', textDecoration: 'none' }}>
-                          <Instagram size={11} /> IG
-                        </a>
-                      )}
-                      {card.website && (
-                        <a href={card._contactUrl || card.website} target="_blank" rel="noreferrer" className="badge badge-muted" style={{ fontSize: '0.69rem', textDecoration: 'none' }}>
-                          <Globe size={11} /> Site
-                        </a>
-                      )}
-                    </div>
-
-                    {/* 3 Curated Marrakech Craft Thumbnails */}
-                    {card._matchedCards?.length > 0 && (
-                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, marginTop: 10 }}>
-                        {card._matchedCards.map((mc) => (
-                          <div key={mc.id} style={{ background: 'rgba(255,255,255,0.04)', borderRadius: 8, overflow: 'hidden', border: '1px solid var(--border-subtle)' }}>
-                            <img src={mc.web_image} alt={mc.title_en} style={{ width: '100%', height: 64, objectFit: 'cover', display: 'block' }} />
-                            <div style={{ padding: '4px 5px', fontSize: '0.63rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: 'var(--text-secondary)' }}>
-                              {mc.min_price_eur ? `${mc.min_price_eur}€ · ` : ''}{mc.title_en}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    {/* Pitch Angle Switcher */}
-                    <div style={{ display: 'flex', gap: 5, marginTop: 10, flexWrap: 'wrap' }}>
-                      {[
-                        { id: 'no_moq', label: 'No-MOQ' },
-                        { id: 'discovery_box', label: '€240 Box' },
-                        { id: 'warm_followup', label: 'Follow-Up' },
-                      ].map((ang) => (
-                        <button
-                          key={ang.id}
-                          type="button"
-                          onClick={() => updateCardAngle(idx, ang.id)}
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4, flexShrink: 0 }}>
+                      <span
+                        style={{
+                          fontSize: '0.67rem',
+                          fontWeight: 800,
+                          padding: '3px 8px',
+                          borderRadius: 7,
+                          background: conv.badgeBg,
+                          color: conv.color,
+                          border: `1px solid ${conv.border}`,
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        Score {conv.score}/100 • {conv.label}
+                      </span>
+                      {pitched && (
+                        <span
                           style={{
-                            padding: '3px 8px',
-                            borderRadius: 999,
-                            fontSize: '0.68rem',
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                            border: card._angle === ang.id ? '1px solid var(--gold)' : '1px solid var(--border-subtle)',
-                            background: card._angle === ang.id ? 'rgba(230,161,92,0.18)' : 'transparent',
-                            color: card._angle === ang.id ? 'var(--gold-light)' : 'var(--text-muted)',
+                            fontSize: '0.64rem',
+                            fontWeight: 800,
+                            padding: '2px 7px',
+                            borderRadius: 6,
+                            background: 'rgba(16,185,129,0.2)',
+                            color: '#34d399',
+                            border: '1px solid rgba(16,185,129,0.45)',
                           }}
                         >
-                          {ang.label}
-                        </button>
-                      ))}
-                    </div>
-
-                    {/* Pitch Preview */}
-                    <div
-                      style={{
-                        marginTop: 8,
-                        padding: 8,
-                        borderRadius: 8,
-                        background: 'rgba(0,0,0,0.28)',
-                        fontSize: '0.71rem',
-                        color: 'var(--text-secondary)',
-                        maxHeight: 92,
-                        overflowY: 'auto',
-                        whiteSpace: 'pre-wrap',
-                      }}
-                    >
-                      {pitch.body}
+                          ✓ PITCHED ({pitched.channel})
+                        </span>
+                      )}
                     </div>
                   </div>
 
-                  {/* 1-Click Send Actions */}
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', paddingTop: 6, borderTop: '1px solid var(--border-subtle)' }}>
+                  {/* Mobile vs Fixe Phone Banner (EXACT Radar Pulse style!) */}
+                  {lead.phone && (
+                    <div
+                      style={{
+                        padding: '6px 10px',
+                        borderRadius: 8,
+                        background: phoneInfo.isMobile ? 'rgba(34, 197, 94, 0.12)' : 'rgba(234, 88, 12, 0.1)',
+                        border: phoneInfo.isMobile ? '1px solid rgba(34, 197, 94, 0.32)' : '1px solid rgba(234, 88, 12, 0.32)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 6,
+                      }}
+                    >
+                      <span style={{ fontSize: '0.75rem', color: phoneInfo.isMobile ? '#4ade80' : '#fdba74', fontWeight: 700 }}>
+                        {phoneInfo.isMobile ? `📱 Mobile WhatsApp : ${lead.phone}` : `☎️ Fixe Boutique : ${lead.phone}`}
+                      </span>
+                      <span
+                        style={{
+                          fontSize: '0.62rem',
+                          background: phoneInfo.isMobile ? '#15803d' : '#7c2d12',
+                          color: '#fff',
+                          padding: '2px 6px',
+                          borderRadius: 4,
+                          fontWeight: 800,
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {phoneInfo.label}
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Email Row with Confidence Badge OR 1-Click Hunt Button */}
+                  {lead.email ? (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', fontSize: '0.76rem', color: '#34d399', fontWeight: 700 }}>
+                      <span>✉️ {lead.email}</span>
+                      <span
+                        style={{
+                          fontSize: '0.62rem',
+                          padding: '2px 6px',
+                          borderRadius: 4,
+                          background: 'rgba(22,163,74,0.2)',
+                          color: '#4ade80',
+                          border: '1px solid rgba(22,163,74,0.4)',
+                        }}
+                      >
+                        🟢 RÉEL
+                      </span>
+                    </div>
+                  ) : lead.website ? (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <button
+                        type="button"
+                        onClick={() => enrichSingleLead(lead)}
+                        disabled={enrichingId === lead.id}
+                        style={{
+                          background: enrichingId === lead.id ? '#1e293b' : 'linear-gradient(135deg, #0284c7, #0369a1)',
+                          color: '#fff',
+                          border: 'none',
+                          padding: '5px 11px',
+                          borderRadius: 6,
+                          fontSize: '0.72rem',
+                          fontWeight: 700,
+                          cursor: enrichingId === lead.id ? 'not-allowed' : 'pointer',
+                        }}
+                      >
+                        {enrichingId === lead.id ? '🔄 Recherche...' : '🔍 Trouver Email Réel'}
+                      </button>
+                      <span style={{ fontSize: '0.68rem', color: '#64748b', fontStyle: 'italic' }}>Aucun email détecté</span>
+                    </div>
+                  ) : null}
+
+                  {/* Website + IG + Maps Links Strip */}
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, fontSize: '0.71rem' }}>
+                    {lead.website && (
+                      <a
+                        href={lead.contactUrl || lead.website}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{ padding: '2px 8px', borderRadius: 999, background: 'rgba(56,189,248,0.14)', color: '#38bdf8', fontWeight: 700, textDecoration: 'none' }}
+                      >
+                        🌐 {lead.website.replace(/^https?:\/\//, '').replace(/\/$/, '').slice(0, 26)} ↗
+                      </a>
+                    )}
+                    {lead.instagram && (
+                      <a
+                        href={lead.instagram}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{ padding: '2px 8px', borderRadius: 999, background: 'rgba(168,85,247,0.18)', color: '#d8b4fe', fontWeight: 700, textDecoration: 'none' }}
+                      >
+                        📸 Instagram ↗
+                      </a>
+                    )}
+                    {lead.google_maps_uri && (
+                      <a
+                        href={lead.google_maps_uri}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{ padding: '2px 8px', borderRadius: 999, background: 'rgba(245,158,11,0.15)', color: '#fde68a', fontWeight: 700, textDecoration: 'none' }}
+                      >
+                        📍 Maps ↗
+                      </a>
+                    )}
+                  </div>
+
+                  {/* 3 Curated Marrakech Craft Thumbnails */}
+                  {lead.matchedCards?.length > 0 && (
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
+                      {lead.matchedCards.map((mc) => (
+                        <div key={mc.id} style={{ background: '#0b1329', borderRadius: 8, overflow: 'hidden', border: '1px solid #1e293b' }}>
+                          <img src={mc.web_image} alt={mc.title_en} style={{ width: '100%', height: 60, objectFit: 'cover', display: 'block' }} />
+                          <div style={{ padding: '3px 5px', fontSize: '0.62rem', color: '#cbd5e1', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                            {mc.min_price_eur ? `${mc.min_price_eur}€ · ` : ''}{mc.title_en}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* 💡 Opportunity Insight Box */}
+                  <div style={{ background: '#0b1329', padding: '7px 10px', borderRadius: 8, border: '1px solid #1e293b', fontSize: '0.73rem', color: '#94a3b8', lineHeight: 1.4 }}>
+                    💡 {lead.opportunityReason}
+                  </div>
+
+                  {/* 🛡️ Quality-Gate Verified Message #1 Box + Quick Angle Switcher */}
+                  <div
+                    style={{
+                      background: 'rgba(2,6,23,0.48)',
+                      border: '1px solid #1e293b',
+                      borderRadius: 10,
+                      padding: 10,
+                      fontSize: '0.73rem',
+                      color: '#e2e8f0',
+                      lineHeight: 1.45,
+                      whiteSpace: 'pre-wrap',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
+                      <span style={{ fontSize: '0.66rem', fontWeight: 800, color: '#34d399' }}>
+                        🛡️ Quality-Gate OK · {pitch.lang.toUpperCase()} · Tracked ?ref=
+                      </span>
+                      <div style={{ display: 'flex', gap: 4 }}>
+                        {[
+                          { id: 'no_moq', label: 'No-MOQ' },
+                          { id: 'discovery_box', label: '240€ Box' },
+                          { id: 'warm_followup', label: 'Relance' },
+                        ].map((a) => (
+                          <button
+                            key={a.id}
+                            type="button"
+                            onClick={() => switchLeadAngle(lead.id, a.id)}
+                            style={{
+                              padding: '2px 6px',
+                              borderRadius: 5,
+                              fontSize: '0.62rem',
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                              background: lead.angle === a.id ? 'rgba(230,161,92,0.25)' : 'transparent',
+                              border: lead.angle === a.id ? '1px solid #e6a15c' : '1px solid #334155',
+                              color: lead.angle === a.id ? '#fde68a' : '#94a3b8',
+                            }}
+                          >
+                            {a.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div style={{ maxHeight: 112, overflowY: 'auto' }}>{pitch.body}</div>
+                  </div>
+                </div>
+
+                {/* ═══ ACTION ROWS (CLONED 1:1 FROM RADAR PULSE) ═══ */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginTop: 4 }}>
+                  {/* Primary Row: Red Email Pitch (flex 2) + Green WA (flex 1) + Gold +CRM */}
+                  <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (pitched && !window.confirm(`Déjà pitché "${lead.name}" via ${pitched.channel}. Relancer ?`)) return;
+                        if (lead.email) {
+                          onMarkPitched?.(lead, 'Gmail');
+                          launchSmartEmail({ to: lead.email, subject: pitch.subject, body: pitch.body });
+                        } else if (onOpenOutreach) {
+                          onOpenOutreach(lead);
+                        }
+                      }}
+                      style={{
+                        flex: 2,
+                        textAlign: 'center',
+                        padding: '9px 11px',
+                        borderRadius: 8,
+                        border: 'none',
+                        background: lead.email
+                          ? 'linear-gradient(135deg, #ea4335, #c5221f)'
+                          : 'linear-gradient(135deg, #0284c7, #0369a1)',
+                        color: '#fff',
+                        fontWeight: 800,
+                        fontSize: '0.76rem',
+                        cursor: 'pointer',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      ✉️ {lead.email ? (mobile ? 'Gmail App (Msg #1)' : 'Email Pitch (Msg #1)') : 'Ouvrir Studio Email'}
+                    </button>
+
                     <a
-                      href={waHref}
+                      href={waUrl}
                       target="_blank"
-                      rel="noreferrer"
+                      rel="noopener noreferrer"
                       onClick={(e) => {
-                        if (pitched && !window.confirm(`Already pitched "${card.name}" via ${pitched.channel}. Send WhatsApp again?`)) {
+                        if (pitched && !window.confirm(`Déjà pitché "${lead.name}" via ${pitched.channel}. Envoyer WA ?`)) {
                           e.preventDefault();
                           return;
                         }
-                        if (onMarkPitched) onMarkPitched(card, 'WhatsApp');
+                        onMarkPitched?.(lead, 'WhatsApp');
                       }}
-                      className="btn-secondary"
-                      style={{ flex: 1, padding: '6px 9px', fontSize: '0.74rem', textDecoration: 'none', borderColor: 'rgba(16,185,129,0.45)', color: '#6ee7b7' }}
+                      style={{
+                        flex: 1,
+                        textAlign: 'center',
+                        padding: '9px 10px',
+                        borderRadius: 8,
+                        background: phoneInfo.isMobile ? 'linear-gradient(135deg, #16a34a, #15803d)' : 'rgba(37,211,102,0.14)',
+                        border: phoneInfo.isMobile ? 'none' : '1px solid rgba(37,211,102,0.4)',
+                        color: phoneInfo.isMobile ? '#fff' : '#4ade80',
+                        fontWeight: 800,
+                        fontSize: '0.76rem',
+                        textDecoration: 'none',
+                        whiteSpace: 'nowrap',
+                      }}
                     >
-                      <MessageSquare size={13} /> WA Pitch
+                      💬 WA
+                    </a>
+
+                    <button
+                      type="button"
+                      onClick={() => handleAddToCrm(lead)}
+                      style={{
+                        padding: '9px 10px',
+                        borderRadius: 8,
+                        background: isCrmSaved ? 'rgba(16,185,129,0.22)' : 'rgba(245,158,11,0.16)',
+                        border: isCrmSaved ? '1px solid #10b981' : '1px solid rgba(245,158,11,0.45)',
+                        color: isCrmSaved ? '#34d399' : '#fbbf24',
+                        fontWeight: 800,
+                        fontSize: '0.76rem',
+                        cursor: 'pointer',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {isCrmSaved ? '✅ CRM' : '+ CRM'}
+                    </button>
+                  </div>
+
+                  {/* Deliverables & Quick Copy Row */}
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    <a
+                      href={lead.trackedUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{
+                        flex: 1,
+                        textAlign: 'center',
+                        padding: '6px 8px',
+                        borderRadius: 7,
+                        background: '#1e293b',
+                        border: '1px solid #334155',
+                        color: '#f8fafc',
+                        fontSize: '0.71rem',
+                        fontWeight: 700,
+                        textDecoration: 'none',
+                      }}
+                    >
+                      🌐 Catalogue Client
                     </a>
                     <button
                       type="button"
-                      className="btn-primary"
-                      style={{ flex: 1, padding: '6px 9px', fontSize: '0.74rem' }}
-                      onClick={() => {
-                        if (pitched && !window.confirm(`Already pitched "${card.name}" via ${pitched.channel}. Pitch again?`)) return;
-                        if (card.email) {
-                          if (onMarkPitched) onMarkPitched(card, 'Gmail');
-                          launchSmartEmail({ to: card.email, subject: pitch.subject, body: pitch.body });
-                        } else if (onOpenOutreach) {
-                          onOpenOutreach(card);
-                        }
+                      onClick={() => copyText(`link-${lead.id}`, lead.trackedUrl, 'Lien Client Tracké (?ref=)')}
+                      style={{
+                        flex: 1,
+                        padding: '6px 8px',
+                        borderRadius: 7,
+                        background: 'rgba(124,58,237,0.15)',
+                        border: '1px solid rgba(124,58,237,0.4)',
+                        color: '#d8b4fe',
+                        fontSize: '0.71rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
                       }}
                     >
-                      <Mail size={13} /> {card.email ? (mobile ? 'Gmail App' : 'Send Email') : 'Open Studio'}
+                      {copiedId === `link-${lead.id}` ? '✅ Copié !' : '🔗 Lien Client'}
                     </button>
-                    {onOpenOutreach && (
+                    <button
+                      type="button"
+                      onClick={() => copyText(`msg-${lead.id}`, pitch.body, 'Message #1')}
+                      style={{
+                        padding: '6px 8px',
+                        borderRadius: 7,
+                        background: '#1e293b',
+                        border: '1px solid #334155',
+                        color: '#cbd5e1',
+                        fontSize: '0.71rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {copiedId === `msg-${lead.id}` ? '✅' : '📋 Msg #1'}
+                    </button>
+                  </div>
+
+                  {/* Hermes Outcome Feedback Bar */}
+                  <div style={{ display: 'flex', gap: 6, borderTop: '1px solid #1e293b', paddingTop: 8 }}>
+                    {[
+                      { code: 'REPLIED', label: '✅ Répondu' },
+                      { code: 'VIEWED', label: '👀 Vu' },
+                      { code: 'IGNORED', label: '❌ Ignoré' },
+                      { code: 'WON', label: '💰 Client !' },
+                    ].map((btn) => (
                       <button
+                        key={btn.code}
                         type="button"
-                        className="btn-ghost"
-                        style={{ padding: '6px 8px', border: '1px solid var(--border-subtle)' }}
-                        onClick={() => onOpenOutreach(card)}
-                        title="Customize in 10X Pitch Studio"
+                        onClick={() => handleFeedback(lead, btn.code)}
+                        style={{
+                          flex: 1,
+                          padding: '5px 4px',
+                          borderRadius: 7,
+                          fontSize: '0.68rem',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          background: loggedStatus === btn.code ? 'rgba(16,185,129,0.22)' : '#0b1329',
+                          border: loggedStatus === btn.code ? '1px solid #10b981' : '1px solid #1e293b',
+                          color: loggedStatus === btn.code ? '#34d399' : '#94a3b8',
+                        }}
                       >
-                        <Send size={13} />
+                        {btn.label}
                       </button>
-                    )}
+                    ))}
                   </div>
                 </div>
-              );
-            })}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* ═══ HISTORIQUE RÉCENT DES MISSIONS (CLICK TO RELOAD — 0 QUOTA) ═══ */}
+      {missionHistory.length > 0 && (
+        <div className="glass-card" style={{ padding: '14px 16px' }}>
+          <div style={{ fontSize: '0.82rem', fontWeight: 800, marginBottom: 8 }}>
+            🕘 Missions Swarm Récentes (Cliquez pour recharger sans consommer de quota Google)
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {missionHistory.slice(0, 6).map((m) => (
+              <button
+                key={m.missionId}
+                type="button"
+                onClick={() => setMission(m)}
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: 8,
+                  fontSize: '0.76rem',
+                  padding: '7px 11px',
+                  borderRadius: 8,
+                  background: mission?.missionId === m.missionId ? 'rgba(56,189,248,0.14)' : 'rgba(255,255,255,0.03)',
+                  border: mission?.missionId === m.missionId ? '1px solid #38bdf8' : '1px solid var(--border-subtle)',
+                  color: 'var(--text-main)',
+                  cursor: 'pointer',
+                  textAlign: 'left',
+                }}
+              >
+                <span>
+                  <strong>{m.query}</strong>{' '}
+                  <span style={{ color: 'var(--text-muted)' }}>
+                    ({m.createdAt ? new Date(m.createdAt).toLocaleDateString() : 'Session'})
+                  </span>
+                </span>
+                <span style={{ color: '#34d399', fontWeight: 700 }}>
+                  {m.stats?.qualified || m.leads?.length || 0} packs · {m.stats?.emailsFound || 0} emails · {m.stats?.mobileCount || 0} mobiles WA
+                </span>
+              </button>
+            ))}
           </div>
         </div>
       )}

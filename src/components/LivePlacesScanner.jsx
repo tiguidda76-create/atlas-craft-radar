@@ -5,6 +5,7 @@ import {
   Mail, MessageSquare, Send, X, Trash2, Instagram
 } from 'lucide-react';
 import { launchSmartEmail, buildWhatsAppHref, isMobileDevice } from '../utils/outreachHelpers.js';
+import { isCorporateChain, classifyPhone, calculateClosingScore, getTrackedCatalogueUrl } from '../utils/prospectScoring.js';
 
 const CRAFT_NICHES = [
   { id: 'concept', label: 'Boho & Artisan Concept Stores', templates: { fr: 'concept store décoration artisanale', en: 'artisan homeware concept store', nl: 'boho interieur concept store', de: 'Boho Interior Concept Store', es: 'concept store decoración artesanal', it: 'concept store arredamento artigianale' } },
@@ -210,6 +211,7 @@ export default function LivePlacesScanner({
   };
 
   const visibleResults = results.filter((p) => {
+    if (isCorporateChain(p.name, p.website)) return false;
     if (hideSaved && savedPlaceIds.has(p.place_id)) return false;
     if (hidePitched && getPitchedInfo && getPitchedInfo(p)) return false;
     return true;
@@ -763,95 +765,146 @@ export default function LivePlacesScanner({
                           )}
                         </div>
                       )}
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-                        <h4 style={{ fontSize: '0.96rem', fontWeight: 700 }}>{place.name}</h4>
-                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
-                          <span className="badge badge-gold">Fit {place.fit_score}</span>
-                          <button
-                            className="btn-ghost"
-                            style={{ padding: 3, color: 'var(--text-muted)' }}
-                            onClick={() => dismissCard(place.place_id)}
-                            title="Dismiss card from queue"
-                          >
-                            <X size={14} />
-                          </button>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                      <div>
+                        <h4 style={{ fontSize: '0.98rem', fontWeight: 800, color: '#f8fafc' }}>{place.name}</h4>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
+                          <span style={{ fontSize: '0.68rem', fontWeight: 700, color: '#93c5fd', background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.3)', padding: '1px 7px', borderRadius: 10 }}>
+                            📍 {place._city || selectedPreset.city} • {place._country || selectedPreset.country}
+                          </span>
+                          {place.rating && (
+                            <span style={{ fontSize: '0.73rem', color: '#94a3b8' }}>
+                              ⭐ <strong style={{ color: '#f8fafc' }}>{place.rating}</strong> ({place.user_rating_count})
+                            </span>
+                          )}
                         </div>
                       </div>
-                    <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: 4, display: 'flex', alignItems: 'center', gap: 5 }}>
-                      <MapPin size={13} /> {place.address || selectedPreset.city}
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
+                        {(() => {
+                          const conv = calculateClosingScore({ ...place, email: place._email, instagram: place._instagram });
+                          return (
+                            <span style={{ fontSize: '0.66rem', fontWeight: 800, padding: '3px 8px', borderRadius: 7, background: conv.badgeBg, color: conv.color, border: `1px solid ${conv.border}`, whiteSpace: 'nowrap' }}>
+                              Score {conv.score}/100 • {conv.label}
+                            </span>
+                          );
+                        })()}
+                        <button
+                          className="btn-ghost"
+                          style={{ padding: 3, color: 'var(--text-muted)' }}
+                          onClick={() => dismissCard(place.place_id)}
+                          title="Dismiss card from queue"
+                        >
+                          <X size={14} />
+                        </button>
+                      </div>
                     </div>
 
-                    <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 8, flexWrap: 'wrap', fontSize: '0.78rem' }}>
-                      {place.rating && (
-                        <span className="badge badge-emerald">
-                          <Star size={11} fill="currentColor" /> {place.rating} ({place.user_rating_count})
-                        </span>
-                      )}
-                      {place.primary_type && <span className="badge badge-muted">{place.primary_type}</span>}
+                    <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: 6, display: 'flex', alignItems: 'center', gap: 5 }}>
+                      <MapPin size={12} /> {place.address || selectedPreset.city}
                     </div>
 
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 10 }}>
+                    {/* Mobile vs Fixe Phone Banner (Radar Pulse style) */}
+                    {place.phone && (() => {
+                      const ph = classifyPhone(place.phone);
+                      return (
+                        <div
+                          style={{
+                            marginTop: 8,
+                            padding: '5px 9px',
+                            borderRadius: 8,
+                            background: ph.isMobile ? 'rgba(34, 197, 94, 0.12)' : 'rgba(234, 88, 12, 0.1)',
+                            border: ph.isMobile ? '1px solid rgba(34, 197, 94, 0.32)' : '1px solid rgba(234, 88, 12, 0.32)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: 6,
+                          }}
+                        >
+                          <span style={{ fontSize: '0.74rem', color: ph.isMobile ? '#4ade80' : '#fdba74', fontWeight: 700 }}>
+                            {ph.isMobile ? `📱 Mobile WhatsApp : ${place.phone}` : `☎️ Fixe Boutique : ${place.phone}`}
+                          </span>
+                          <span style={{ fontSize: '0.61rem', background: ph.isMobile ? '#15803d' : '#7c2d12', color: '#fff', padding: '2px 6px', borderRadius: 4, fontWeight: 800 }}>
+                            {ph.label}
+                          </span>
+                        </div>
+                      );
+                    })()}
+
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 8 }}>
                       {(place.suggested_categories || []).slice(0, 3).map((c) => (
-                        <span key={c} className="badge badge-sky" style={{ fontSize: '0.69rem' }}>
+                        <span key={c} className="badge badge-sky" style={{ fontSize: '0.67rem' }}>
                           {c}
                         </span>
                       ))}
+                      {place.primary_type && <span className="badge badge-muted" style={{ fontSize: '0.67rem' }}>{place.primary_type}</span>}
                     </div>
                   </div>
 
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 8, borderTop: '1px solid var(--border-subtle)', paddingTop: 10 }}>
                     {(() => {
                       const pitch = buildQuickPitch(place);
-                      const waHref = buildWhatsAppHref({ phone: place.phone, body: pitch.body });
+                      const ph = classifyPhone(place.phone);
+                      const waHref = buildWhatsAppHref({ phone: ph.digits || place.phone, body: pitch.body });
+                      const trackedUrl = getTrackedCatalogueUrl(place.name);
                       const isHunting = enrichingId === place.place_id;
                       const mobile = isMobileDevice();
                       return (
                         <>
-                          {(place._email || place._instagram || place._enriched) && (
-                            <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                              {place._email ? (
-                                <span className="badge badge-emerald" style={{ fontSize: '0.68rem' }}>
-                                  <Mail size={10} /> {place._email}
-                                </span>
-                              ) : place._enriched ? (
-                                <span className="badge badge-muted" style={{ fontSize: '0.67rem' }}>
-                                  No public email — use Contact Form / IG / WA
-                                </span>
-                              ) : null}
-                              {place._instagram && (
-                                <a
-                                  href={place._instagram}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  onClick={() => {
-                                    navigator.clipboard?.writeText(pitch.body);
-                                    if (onMarkPitched) onMarkPitched(place, 'IG DM');
-                                  }}
-                                  className="badge badge-purple"
-                                  style={{ fontSize: '0.68rem', textDecoration: 'none' }}
-                                >
-                                  <Instagram size={10} /> IG DM
-                                </a>
-                              )}
-                              {place._enriched && !place._email && place._contactUrl && (
-                                <a
-                                  href={place._contactUrl}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  onClick={() => {
-                                    navigator.clipboard?.writeText(pitch.body);
-                                    if (onMarkPitched) onMarkPitched(place, 'Contact Form');
-                                  }}
-                                  className="badge badge-sky"
-                                  style={{ fontSize: '0.68rem', textDecoration: 'none' }}
-                                  title="Copies pitch & opens shop contact form"
-                                >
-                                  <ExternalLink size={10} /> Contact Form
-                                </a>
-                              )}
+                          {/* Email Status / 1-Click Trouver Email Réel */}
+                          {place._email ? (
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', fontSize: '0.74rem', color: '#34d399', fontWeight: 700 }}>
+                              <span>✉️ {place._email}</span>
+                              <span style={{ fontSize: '0.61rem', padding: '2px 6px', borderRadius: 4, background: 'rgba(22,163,74,0.2)', color: '#4ade80', border: '1px solid rgba(22,163,74,0.4)' }}>
+                                🟢 RÉEL
+                              </span>
                             </div>
-                          )}
+                          ) : place.website ? (
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                              <button
+                                type="button"
+                                disabled={isHunting}
+                                onClick={() => enrichPlaceCard(place)}
+                                style={{
+                                  background: isHunting ? '#1e293b' : 'linear-gradient(135deg, #0284c7, #0369a1)',
+                                  color: '#fff',
+                                  border: 'none',
+                                  padding: '5px 10px',
+                                  borderRadius: 6,
+                                  fontSize: '0.71rem',
+                                  fontWeight: 700,
+                                  cursor: isHunting ? 'not-allowed' : 'pointer',
+                                }}
+                              >
+                                {isHunting ? '🔄 Recherche...' : '🔍 Trouver Email Réel'}
+                              </button>
+                              {place._enriched && <span style={{ fontSize: '0.67rem', color: '#64748b', fontStyle: 'italic' }}>Aucun email public</span>}
+                            </div>
+                          ) : null}
+
+                          {/* Primary Row (Radar Pulse style): Red Email Pitch + Green WA + Gold +CRM */}
                           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                            <button
+                              type="button"
+                              disabled={isHunting}
+                              onClick={() => handleSmartEmailPitch(place)}
+                              style={{
+                                flex: 2,
+                                padding: '8px 10px',
+                                borderRadius: 8,
+                                border: 'none',
+                                background: place._email
+                                  ? 'linear-gradient(135deg, #ea4335, #c5221f)'
+                                  : 'linear-gradient(135deg, #0284c7, #0369a1)',
+                                color: '#fff',
+                                fontWeight: 800,
+                                fontSize: '0.75rem',
+                                cursor: 'pointer',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {isHunting ? '⏳ Hunt...' : place._email ? (mobile ? '✉️ Gmail App' : '✉️ Email Pitch (Msg #1)') : '✉️ Find & Email'}
+                            </button>
+
                             <a
                               href={waHref}
                               target="_blank"
@@ -863,92 +916,81 @@ export default function LivePlacesScanner({
                                 }
                                 if (onMarkPitched) onMarkPitched(place, 'WhatsApp');
                               }}
-                              className="btn-secondary"
-                              style={{ padding: '5px 9px', fontSize: '0.74rem', textDecoration: 'none', borderColor: 'rgba(16,185,129,0.45)', color: '#6ee7b7', flex: 1 }}
-                              title={place.phone ? `WhatsApp ${place.phone}` : 'Open WhatsApp with pre-filled pitch'}
+                              style={{
+                                flex: 1,
+                                textAlign: 'center',
+                                padding: '8px 8px',
+                                borderRadius: 8,
+                                background: ph.isMobile ? 'linear-gradient(135deg, #16a34a, #15803d)' : 'rgba(37,211,102,0.14)',
+                                border: ph.isMobile ? 'none' : '1px solid rgba(37,211,102,0.4)',
+                                color: ph.isMobile ? '#fff' : '#4ade80',
+                                fontWeight: 800,
+                                fontSize: '0.75rem',
+                                textDecoration: 'none',
+                                whiteSpace: 'nowrap',
+                              }}
                             >
-                              <MessageSquare size={12} /> {pitchedInfo ? 'WA (Sent)' : 'WA Pitch'}
+                              💬 WA
+                            </a>
+
+                            <button
+                              type="button"
+                              disabled={isSaved || savingId === place.place_id}
+                              onClick={() => handleSave(place)}
+                              style={{
+                                padding: '8px 10px',
+                                borderRadius: 8,
+                                background: isSaved ? 'rgba(16,185,129,0.22)' : 'rgba(245,158,11,0.16)',
+                                border: isSaved ? '1px solid #10b981' : '1px solid rgba(245,158,11,0.45)',
+                                color: isSaved ? '#34d399' : '#fbbf24',
+                                fontWeight: 800,
+                                fontSize: '0.75rem',
+                                cursor: isSaved ? 'default' : 'pointer',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {isSaved ? '✅ CRM' : '+ CRM'}
+                            </button>
+                          </div>
+
+                          {/* Deliverables Strip: Lookbook Client + Copy ?ref= Link + Copy Msg + Web/Maps */}
+                          <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                            <a
+                              href={trackedUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              style={{ flex: 1, textAlign: 'center', padding: '5px 7px', borderRadius: 7, background: '#1e293b', border: '1px solid #334155', color: '#f8fafc', fontSize: '0.69rem', fontWeight: 700, textDecoration: 'none' }}
+                            >
+                              🌐 Catalogue Client
                             </a>
                             <button
                               type="button"
-                              disabled={isHunting}
-                              onClick={() => handleSmartEmailPitch(place)}
-                              className="btn-secondary"
-                              style={{ padding: '5px 9px', fontSize: '0.74rem', borderColor: 'rgba(56,189,248,0.45)', color: '#7dd3fc', flex: 1 }}
-                              title={
-                                place._email
-                                  ? `Open ${mobile ? 'Gmail App' : 'Gmail'} to ${place._email}`
-                                  : 'Auto-hunts website for real email first, then opens Gmail'
-                              }
+                              onClick={() => navigator.clipboard?.writeText(trackedUrl)}
+                              style={{ flex: 1, padding: '5px 7px', borderRadius: 7, background: 'rgba(124,58,237,0.15)', border: '1px solid rgba(124,58,237,0.4)', color: '#d8b4fe', fontSize: '0.69rem', fontWeight: 700, cursor: 'pointer' }}
                             >
-                              {isHunting ? <RefreshCw size={12} className="spin" /> : <Mail size={12} />}
-                              {isHunting ? 'Hunting...' : pitchedInfo ? 'Pitched ✓' : place._email ? (mobile ? 'Gmail App ✓' : 'Gmail ✓') : 'Find & Email'}
+                              🔗 Lien Client
                             </button>
-                            {onOpenOutreach && (
-                              <button
-                                className="btn-ghost"
-                                style={{ padding: '5px 8px', fontSize: '0.73rem', border: '1px solid var(--border-subtle)' }}
-                                onClick={() =>
-                                  onOpenOutreach({
-                                    id: place.place_id,
-                                    name: place.name,
-                                    country: place._country || (selectedPreset.country === 'Europe' ? 'Europe' : selectedPreset.country),
-                                    city: place._city || '',
-                                    phone: place.phone || '',
-                                    email: place._email || '',
-                                    instagram: place._instagram || '',
-                                    website: place.website || '',
-                                    language: place._lang || selectedPreset.lang || 'en',
-                                    categories: place.suggested_categories || ['Home Decor & Objects'],
-                                    focus_notes: place._siteDescription || place.primary_type || '',
-                                  })
-                                }
-                                title="Open 10X Pitch Studio (4 angles + Auto-Find Email)"
-                              >
-                                <Send size={12} />
-                              </button>
+                            <button
+                              type="button"
+                              onClick={() => navigator.clipboard?.writeText(pitch.body)}
+                              style={{ padding: '5px 7px', borderRadius: 7, background: '#1e293b', border: '1px solid #334155', color: '#cbd5e1', fontSize: '0.69rem', fontWeight: 700, cursor: 'pointer' }}
+                            >
+                              📋 Msg
+                            </button>
+                            {place.website && (
+                              <a href={place.website} target="_blank" rel="noreferrer" className="btn-ghost" style={{ padding: '4px 7px', fontSize: '0.69rem', textDecoration: 'none' }}>
+                                Web ↗
+                              </a>
+                            )}
+                            {place.google_maps_uri && (
+                              <a href={place.google_maps_uri} target="_blank" rel="noreferrer" className="btn-ghost" style={{ padding: '4px 7px', fontSize: '0.69rem', textDecoration: 'none' }}>
+                                Maps ↗
+                              </a>
                             )}
                           </div>
                         </>
                       );
                     })()}
-
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                      <div style={{ display: 'flex', gap: 6 }}>
-                        {place.website && (
-                          <a href={place.website} target="_blank" rel="noreferrer" className="btn-ghost" style={{ padding: '5px 8px', textDecoration: 'none' }} title="Website">
-                            <Globe size={14} /> Web
-                          </a>
-                        )}
-                        {place.google_maps_uri && (
-                          <a href={place.google_maps_uri} target="_blank" rel="noreferrer" className="btn-ghost" style={{ padding: '5px 8px', textDecoration: 'none' }} title="Open in Google Maps">
-                            <MapPin size={14} /> Maps
-                          </a>
-                        )}
-                        {place.phone && (
-                          <span className="btn-ghost" style={{ padding: '5px 8px', cursor: 'default', fontSize: '0.73rem' }} title={place.phone}>
-                            <Phone size={12} />
-                          </span>
-                        )}
-                      </div>
-
-                      <button
-                        className={isSaved ? 'btn-secondary' : 'btn-primary'}
-                        style={{ padding: '6px 12px', fontSize: '0.77rem' }}
-                        disabled={isSaved || savingId === place.place_id}
-                        onClick={() => handleSave(place)}
-                      >
-                        {isSaved ? (
-                          <>
-                            <Check size={14} /> Saved
-                          </>
-                        ) : (
-                          <>
-                            <PlusCircle size={14} /> Save to CRM
-                          </>
-                        )}
-                      </button>
-                    </div>
                   </div>
                 </div>
               );
