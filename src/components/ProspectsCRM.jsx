@@ -32,6 +32,8 @@ export default function ProspectsCRM({
   countryFilter,
   onCountryFilterChange,
   onAddProspect,
+  onBatchImportProspects,
+  backendOnline,
   onUpdateProspect,
   onUpdateStage,
   onDeleteProspect,
@@ -172,20 +174,96 @@ export default function ProspectsCRM({
     setImportMsg(`Email & IG Swarm finished: enriched ${foundCount} / ${targets.length} European prospects!`);
   };
 
+  const parseCsvClientSide = (csvText) => {
+    const lines = String(csvText || '')
+      .replace(/^\uFEFF/, '')
+      .split(/\r?\n/)
+      .filter((l) => l.trim().length > 0);
+    if (lines.length < 2) return [];
+    const delimiter = (lines[0].match(/;/g) || []).length > (lines[0].match(/,/g) || []).length ? ';' : ',';
+    const parseRow = (line) => {
+      const cols = [];
+      let cur = '';
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (inQuotes) {
+          if (ch === '"' && line[i + 1] === '"') {
+            cur += '"';
+            i++;
+          } else if (ch === '"') {
+            inQuotes = false;
+          } else {
+            cur += ch;
+          }
+        } else if (ch === '"') {
+          inQuotes = true;
+        } else if (ch === delimiter) {
+          cols.push(cur.trim());
+          cur = '';
+        } else {
+          cur += ch;
+        }
+      }
+      cols.push(cur.trim());
+      return cols;
+    };
+
+    const headers = parseRow(lines[0]).map((h) => h.toLowerCase().replace(/[^a-z0-9]/g, ''));
+    const pickCol = (row, aliases) => {
+      for (const a of aliases) {
+        const idx = headers.indexOf(a);
+        if (idx !== -1 && row[idx]) return row[idx];
+      }
+      return '';
+    };
+
+    const leads = [];
+    for (let i = 1; i < lines.length; i++) {
+      const row = parseRow(lines[i]);
+      const name = pickCol(row, ['name', 'boutique', 'company', 'shop', 'store', 'nom']);
+      const email = pickCol(row, ['email', 'mail', 'emailaddress', 'courriel']);
+      if (!name && !email) continue;
+      leads.push({
+        name: name || email.split('@')[0],
+        country: pickCol(row, ['country', 'pays']) || 'Europe',
+        city: pickCol(row, ['city', 'ville']),
+        email,
+        phone: pickCol(row, ['phone', 'whatsapp', 'tel', 'telephone']),
+        website: pickCol(row, ['website', 'url', 'site', 'web']),
+        instagram: pickCol(row, ['instagram', 'ig']),
+        client_type: pickCol(row, ['clienttype', 'type', 'category']) || 'Concept Store',
+        focus_notes: pickCol(row, ['notes', 'focusnotes', 'description']),
+        stage: pickCol(row, ['stage', 'status']) || 'New',
+      });
+    }
+    return leads;
+  };
+
   const handleImportCsv = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
     try {
       const csvText = await file.text();
-      const resp = await fetch(`${apiBase}/api/prospects/import-csv`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ csv_text: csvText }),
-      });
-      const data = await resp.json();
-      if (!resp.ok) throw new Error(data.detail || 'CSV import failed');
-      setImportMsg(`Imported ${data.added} new leads (${data.skipped_duplicates} duplicates skipped).`);
-      onRefresh();
+      if (backendOnline) {
+        const resp = await fetch(`${apiBase}/api/prospects/import-csv`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ csv_text: csvText }),
+        });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.detail || 'CSV import failed');
+        setImportMsg(`Imported ${data.added} new leads (${data.skipped_duplicates} duplicates skipped).`);
+        onRefresh();
+      } else {
+        const parsedLeads = parseCsvClientSide(csvText);
+        if (parsedLeads.length === 0) {
+          setImportMsg('No valid rows found in CSV (expected columns like name, email, country, website).');
+        } else if (onBatchImportProspects) {
+          const { added, skipped } = onBatchImportProspects(parsedLeads);
+          setImportMsg(`Imported ${added} new leads (${skipped} duplicates skipped) & synced to Cloud CRM!`);
+        }
+      }
     } catch (err) {
       setImportMsg(`Import error: ${err.message}`);
     }

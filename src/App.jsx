@@ -48,19 +48,36 @@ export default function App() {
   const [backendOnline, setBackendOnline] = useState(false);
   const [googlePlacesConfigured, setGooglePlacesConfigured] = useState(false);
   const [copiedWa, setCopiedWa] = useState(false);
-  const [artisanProfile, setArtisanProfile] = useState({
-    brand: 'The Marrakech Collective',
-    legal_name: 'AUTO-ENTREPRENEUR : HASSAN TIGUIDDA',
-    address: 'Les portes de Marrakech Zone 16 imm 118 app 03, Marrakech',
-    city: 'Marrakech, Morocco',
-    ice: '1161674000043',
-    tax_note: 'Montant en dirhams exonéré de la TVA (Art 91 - II - 1° du Code Général des Impôts)',
-    whatsapp: '+212 632 155 430',
-    email: 'tiguidda76@gmail.com',
-    instagram: '',
-    rib: '',
-    swift: '',
+  const [artisanProfile, setArtisanProfile] = useState(() => {
+    const defaults = {
+      brand: 'The Marrakech Collective',
+      legal_name: 'AUTO-ENTREPRENEUR : HASSAN TIGUIDDA',
+      address: 'Les portes de Marrakech Zone 16 imm 118 app 03, Marrakech',
+      city: 'Marrakech, Morocco',
+      ice: '1161674000043',
+      tax_note: 'Montant en dirhams exonéré de la TVA (Art 91 - II - 1° du Code Général des Impôts)',
+      whatsapp: '+212 632 155 430',
+      email: 'tiguidda76@gmail.com',
+      instagram: '',
+      rib: '',
+      swift: '',
+    };
+    try {
+      const saved = localStorage.getItem('atlas_artisan_profile_v1');
+      if (saved) return { ...defaults, ...JSON.parse(saved) };
+    } catch {}
+    return defaults;
   });
+
+  const handleUpdateArtisanProfile = (patch) => {
+    setArtisanProfile((prev) => {
+      const next = { ...prev, ...patch };
+      try {
+        localStorage.setItem('atlas_artisan_profile_v1', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
 
   const [countryFilter, setCountryFilter] = useState('All');
   const [selectedCatalogueCategory, setSelectedCatalogueCategory] = useState('All');
@@ -528,6 +545,40 @@ export default function App() {
     setProspects((prev) => [localLead, ...prev]);
   };
 
+  const handleBatchImportProspects = (newLeads) => {
+    if (!Array.isArray(newLeads) || newLeads.length === 0) return { added: 0, skipped: 0 };
+    const existingKeys = new Set();
+    prospects.forEach((p) => {
+      if (p.email) existingKeys.add(String(p.email).trim().toLowerCase());
+      if (p.name) existingKeys.add(`name:${String(p.name).trim().toLowerCase()}`);
+    });
+    const toAdd = [];
+    let skipped = 0;
+    newLeads.forEach((lead, idx) => {
+      const emailKey = lead.email ? String(lead.email).trim().toLowerCase() : '';
+      const nameKey = lead.name ? `name:${String(lead.name).trim().toLowerCase()}` : '';
+      if ((emailKey && existingKeys.has(emailKey)) || (nameKey && existingKeys.has(nameKey))) {
+        skipped++;
+        return;
+      }
+      if (emailKey) existingKeys.add(emailKey);
+      if (nameKey) existingKeys.add(nameKey);
+      toAdd.push({
+        id: `csv-${Date.now()}-${idx}`,
+        stage: lead.stage || 'New',
+        fit_score: lead.fit_score || 80,
+        categories: lead.categories?.length ? lead.categories : ['Home Decor & Objects'],
+        client_type: lead.client_type || 'Concept Store',
+        source: 'CSV Import',
+        ...lead,
+      });
+    });
+    if (toAdd.length > 0) {
+      setProspects((prev) => [...toAdd, ...prev]);
+    }
+    return { added: toAdd.length, skipped };
+  };
+
   const handleUpdateProspect = async (leadId, patch) => {
     setProspects((prev) => prev.map((p) => (p.id === leadId ? { ...p, ...patch } : p)));
     if (backendOnline) {
@@ -895,22 +946,6 @@ export default function App() {
 
         {/* Sidebar Footer Quick Actions */}
         <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 7 }}>
-          <button
-            className="btn-primary"
-            style={{ width: '100%', padding: '8px 12px', fontSize: '0.8rem' }}
-            onClick={() => handleSelectTab('aiteam')}
-          >
-            <MessageSquare size={14} /> Répondre Prospect IA
-          </button>
-          <a
-            href="https://marrakech-collective-catalogue.vercel.app"
-            target="_blank"
-            rel="noreferrer"
-            className="btn-secondary"
-            style={{ width: '100%', padding: '7px 10px', fontSize: '0.76rem', textDecoration: 'none', color: 'var(--gold-light)' }}
-          >
-            🌐 Public Catalogue ↗
-          </a>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
             <button className="btn-secondary" style={{ padding: '6px 8px', fontSize: '0.73rem' }} onClick={copyWhatsAppLink}>
               {copiedWa ? <Check size={12} color="#10b981" /> : <Copy size={12} />} {copiedWa ? 'Copied' : 'Lien WA'}
@@ -986,34 +1021,6 @@ export default function App() {
                 <Sparkles size={12} /> Lookbook: {selectedCatalogueIds.size}
               </button>
             )}
-
-            <button
-              className="btn-secondary"
-              style={{ padding: '6px 11px', fontSize: '0.76rem', borderColor: 'rgba(230,161,92,0.55)', color: 'var(--gold-light)' }}
-              onClick={() => handleSelectTab('swarm')}
-              title="Open 5-Agent Swarm Orchestrator"
-            >
-              <Cpu size={13} /> Swarm
-            </button>
-
-            <button
-              className="btn-secondary"
-              style={{ padding: '6px 11px', fontSize: '0.76rem', borderColor: 'rgba(16,185,129,0.45)', color: '#6ee7b7' }}
-              onClick={() => setActiveTab('visitors')}
-              title="See who visited your online catalogue website"
-            >
-              <Eye size={13} /> Visitors {visitorCount > 0 ? `(${visitorCount})` : ''}
-            </button>
-
-            <a
-              href="https://marrakech-collective-catalogue.vercel.app"
-              target="_blank"
-              rel="noreferrer"
-              className="btn-secondary"
-              style={{ padding: '6px 11px', fontSize: '0.76rem', textDecoration: 'none', borderColor: 'var(--gold)', color: 'var(--gold-light)' }}
-            >
-              <ExternalLink size={13} /> Website Catalogue
-            </a>
 
             <button
               className="btn-primary"
@@ -1107,6 +1114,8 @@ export default function App() {
               countryFilter={countryFilter}
               onCountryFilterChange={setCountryFilter}
               onAddProspect={handleAddProspect}
+              onBatchImportProspects={handleBatchImportProspects}
+              backendOnline={backendOnline}
               onUpdateProspect={handleUpdateProspect}
               onUpdateStage={handleUpdateStage}
               onDeleteProspect={handleDeleteProspect}
@@ -1275,9 +1284,11 @@ export default function App() {
       {showSettings && (
         <SettingsModal
           apiBase={API_BASE}
+          backendOnline={backendOnline}
           artisanProfile={artisanProfile}
           googlePlacesConfigured={googlePlacesConfigured}
           onClose={() => setShowSettings(false)}
+          onUpdateProfile={handleUpdateArtisanProfile}
           onSaved={loadBackendData}
         />
       )}

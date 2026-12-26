@@ -1,7 +1,15 @@
 import React, { useState } from 'react';
 import { X, KeyRound, ExternalLink, CheckCircle2, ShieldCheck, Save } from 'lucide-react';
 
-export default function SettingsModal({ apiBase, artisanProfile, googlePlacesConfigured, onClose, onSaved }) {
+export default function SettingsModal({
+  apiBase,
+  backendOnline,
+  artisanProfile,
+  googlePlacesConfigured,
+  onClose,
+  onUpdateProfile,
+  onSaved,
+}) {
   const [apiKey, setApiKey] = useState('');
   const [legalName, setLegalName] = useState(artisanProfile?.legal_name || 'AUTO-ENTREPRENEUR : HASSAN TIGUIDDA');
   const [address, setAddress] = useState(artisanProfile?.address || 'Les portes de Marrakech Zone 16 imm 118 app 03, Marrakech');
@@ -18,27 +26,46 @@ export default function SettingsModal({ apiBase, artisanProfile, googlePlacesCon
     e.preventDefault();
     setSaving(true);
     setMsg('');
+    const profilePatch = {
+      legal_name: legalName,
+      address,
+      ice,
+      whatsapp,
+      email,
+      instagram,
+      rib,
+      swift,
+    };
     try {
-      const resp = await fetch(`${apiBase}/api/config/api-key`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          google_maps_api_key: apiKey || null,
-          artisan_legal_name: legalName,
-          artisan_address: address,
-          artisan_ice: ice,
-          artisan_whatsapp: whatsapp,
-          artisan_email: email,
-          artisan_instagram: instagram,
-          artisan_rib: rib,
-          artisan_swift: swift,
-        }),
-      });
-      if (!resp.ok) throw new Error('Could not save settings');
-      setMsg('Saved locally to backend/.env! Live Places Radar is ready.');
-      onSaved();
+      if (onUpdateProfile) onUpdateProfile(profilePatch);
+      if (backendOnline) {
+        const resp = await fetch(`${apiBase}/api/config/api-key`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            google_maps_api_key: apiKey || null,
+            artisan_legal_name: legalName,
+            artisan_address: address,
+            artisan_ice: ice,
+            artisan_whatsapp: whatsapp,
+            artisan_email: email,
+            artisan_instagram: instagram,
+            artisan_rib: rib,
+            artisan_swift: swift,
+          }),
+        });
+        if (!resp.ok) throw new Error('Could not save settings to local backend');
+        setMsg('Saved locally to backend/.env! Live Places Radar is ready.');
+        onSaved();
+      } else {
+        setMsg(
+          apiKey
+            ? 'Artisan profile saved! Note: on Vercel Cloud, update GOOGLE_MAPS_API_KEY in Vercel Environment Variables & GitHub Secrets.'
+            : 'Artisan profile saved cleanly to your browser!'
+        );
+      }
     } catch (err) {
-      setMsg(`Error: ${err.message}. Make sure backend is running on port 8095.`);
+      setMsg(`Error: ${err.message}`);
     } finally {
       setSaving(false);
     }
@@ -199,7 +226,7 @@ export default function SettingsModal({ apiBase, artisanProfile, googlePlacesCon
 
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
             <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-              <ShieldCheck size={14} color="#10b981" /> Stored locally in backend/.env (gitignored)
+              <ShieldCheck size={14} color="#10b981" /> {backendOnline ? 'Stored locally in backend/.env (gitignored)' : 'Profile saved locally · Cloud API keys managed in Vercel/GitHub'}
             </span>
             <button type="submit" className="btn-primary" disabled={saving}>
               <Save size={15} /> {saving ? 'Saving...' : 'Save Configuration'}
