@@ -1,0 +1,109 @@
+name: Daily B2B Outreach Autopilot (Gmail)
+
+on:
+  schedule:
+    # Lundi–Samedi à 09h30 heure du Maroc (UTC+1) = 08h30 UTC
+    # (Pendant le Ramadan UTC+0, cela tournera à 08h30 heure du Maroc)
+    - cron: '30 8 * * 1-6'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Dry-run (aperçu des prospects sans envoyer aucun email)'
+        required: false
+        type: boolean
+        default: false
+      test_self:
+        description: 'Envoyer 1 email de test uniquement à votre propre Gmail'
+        required: false
+        type: boolean
+        default: false
+      limit_email:
+        description: 'Forcer un nombre max d’emails (ex: 10 ou 50). Laisser vide pour auto.'
+        required: false
+        type: string
+        default: ''
+      warmup_mode:
+        description: 'Mode warm-up progressif (Jour 1: 20, Jour 2: 35, Jour 3+: 50)'
+        required: false
+        type: choice
+        options:
+          - 'true'
+          - 'false'
+        default: 'true'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: marrakech-outreach-autopilot
+  cancel-in-progress: false
+
+jobs:
+  outreach-gmail:
+    name: Gmail B2B Outreach (50/jour)
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: outreach-autopilot/package-lock.json
+
+      - name: Check required GitHub Secrets
+        env:
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+        run: |
+          missing=""
+          if [ -z "$GMAIL_APP_PASSWORD" ]; then missing="$missing GMAIL_APP_PASSWORD"; fi
+          if [ -z "$GOOGLE_MAPS_API_KEY" ]; then missing="$missing GOOGLE_MAPS_API_KEY"; fi
+          if [ -z "$BLOB_READ_WRITE_TOKEN" ]; then missing="$missing BLOB_READ_WRITE_TOKEN"; fi
+          if [ -n "$missing" ]; then
+            echo "::error::Secrets GitHub manquants:$missing. Ajoutez-les dans Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+          echo "All required secrets are present."
+
+      - name: Install autopilot dependencies
+        working-directory: outreach-autopilot
+        run: npm ci --omit=dev
+
+      - name: Run Marrakech Outreach Autopilot (Gmail only)
+        working-directory: outreach-autopilot
+        env:
+          GMAIL_USER: ${{ secrets.GMAIL_USER || 'tiguidda76@gmail.com' }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          GMAIL_FROM_NAME: Hassan Tiguidda — The Marrakech Collective
+          GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+          ENABLE_GMAIL: 'true'
+          ENABLE_WHATSAPP: 'false'
+          DAILY_EMAIL_LIMIT: '50'
+          WARMUP_MODE: ${{ inputs.warmup_mode || 'true' }}
+          EMAIL_MIN_DELAY_SEC: '45'
+          EMAIL_MAX_DELAY_SEC: '105'
+          CATALOGUE_URL: https://marrakech-collective-catalogue.vercel.app
+          BRAND_NAME: The Marrakech Collective
+          MASK_PII_LOGS: 'true'
+          INPUT_DRY_RUN: ${{ inputs.dry_run || false }}
+          INPUT_TEST_SELF: ${{ inputs.test_self || false }}
+          INPUT_LIMIT_EMAIL: ${{ inputs.limit_email || '' }}
+        run: |
+          FLAGS="--email-only"
+          if [ "$INPUT_DRY_RUN" = "true" ]; then
+            FLAGS="$FLAGS --dry-run"
+          elif [ "$INPUT_TEST_SELF" = "true" ]; then
+            FLAGS="$FLAGS --test-self"
+          fi
+          if [ -n "$INPUT_LIMIT_EMAIL" ]; then
+            FLAGS="$FLAGS --limit-email=$INPUT_LIMIT_EMAIL"
+          fi
+          echo "Running: node src/runDaily.js $FLAGS"
+          node src/runDaily.js $FLAGS

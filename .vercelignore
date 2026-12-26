@@ -4,3 +4,5 @@ START.bat
 *.db
 .env
 .env.local
+outreach-autopilot/
+.github/

@@ -1,0 +1,20 @@
+{
+  "name": "marrakech-outreach-autopilot",
+  "version": "1.0.0",
+  "description": "Free daily automated B2B outreach for The Marrakech Collective — 50 Gmail + 20 WhatsApp/day with Google Places prospecting, anti-ban pacing, and Atlas Craft Radar CRM sync.",
+  "type": "module",
+  "scripts": {
+    "daily": "node src/runDaily.js",
+    "dry-run": "node src/runDaily.js --dry-run",
+    "test-self": "node src/runDaily.js --test-self",
+    "setup-wa": "node src/setupWhatsapp.js",
+    "check-gmail": "node src/checkGmail.js"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "^6.7.16",
+    "dotenv": "^16.4.7",
+    "nodemailer": "^6.10.0",
+    "pino": "^9.6.0",
+    "qrcode-terminal": "^0.12.0"
+  }
+}

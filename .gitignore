@@ -11,3 +11,8 @@ backend/data/raw_ocr_catalogue.json
 
 .vercel
 .env*
+!.env.example
+outreach-autopilot/node_modules/
+outreach-autopilot/data/
+outreach-autopilot/logs/
+outreach-autopilot/sessions/
