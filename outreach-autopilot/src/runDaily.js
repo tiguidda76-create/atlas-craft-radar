@@ -24,6 +24,11 @@ import {
   disconnectWhatsapp,
 } from './whatsappSender.js';
 import {
+  isCloudWaSessionConfigured,
+  downloadWhatsappSessionFromCloud,
+  uploadWhatsappSessionToCloud,
+} from './waSessionSync.js';
+import {
   todayKey,
   loadLocalHistory,
   saveLocalHistory,
@@ -145,19 +150,27 @@ async function runSelfTest() {
   }
 
   if (CONFIG.enableWhatsapp && !EMAIL_ONLY) {
+    if (isCloudWaSessionConfigured() && (CONFIG.isCi || !hasWhatsappSession())) {
+      const dl = await downloadWhatsappSessionFromCloud();
+      log(`[WA CLOUD] Session restore: ${dl.downloaded ? `OK (${dl.fileCount} files)` : dl.reason || dl.error || 'unavailable'}`);
+    }
     if (!hasWhatsappSession()) {
       log('[SKIP WhatsApp] Not linked yet. Run 1-SETUP-WHATSAPP-QR.bat once first.');
     } else {
       const sock = await connectWhatsapp({ allowQr: false, timeoutMs: 45000 });
       const check = await verifyWhatsappNumber(sock, CONFIG.whatsappSelfNumber);
       if (!check) {
-        log(`[WARN WhatsApp] Could not verify self number ${CONFIG.whatsappSelfNumber}`);
+        log(`[WARN WhatsApp] Could not verify self number ${fmtPhone(CONFIG.whatsappSelfNumber)}`);
       } else {
         const waText = `[TEST AUTOPILOT]\n\n${buildWhatsappPitch(fakeProspect)}`;
         const res = await sendWhatsappPitch(sock, check.jid, waText);
         log(`[OK WhatsApp] Sent test WhatsApp to ${fmtPhone(check.digits)} (ID: ${res.messageId}) — Check your WhatsApp app!`);
       }
       await disconnectWhatsapp(sock);
+      if (isCloudWaSessionConfigured()) {
+        const up = await uploadWhatsappSessionToCloud();
+        log(`[WA CLOUD] Session saved: ${up.uploaded ? `OK (${up.fileCount} files)` : up.reason || up.status}`);
+      }
     }
   }
   log('=== SELF-TEST COMPLETE ===');
@@ -227,7 +240,12 @@ async function main() {
     }
   }
 
+  let waLoggedOut = false;
   if (canSendWa) {
+    if (isCloudWaSessionConfigured() && (CONFIG.isCi || !hasWhatsappSession())) {
+      const dl = await downloadWhatsappSessionFromCloud();
+      log(`[WA CLOUD] Session restore: ${dl.downloaded ? `OK (${dl.fileCount} files)` : dl.reason || dl.error || 'unavailable'}`);
+    }
     if (!hasWhatsappSession()) {
       log('[WARN] WhatsApp not linked yet (run 1-SETUP-WHATSAPP-QR.bat once) — skipping live WhatsApp sends.');
       canSendWa = false;
@@ -237,6 +255,7 @@ async function main() {
         log(`[OK] WhatsApp Multi-Device connected (${CONFIG.maskPiiInLogs ? 'linked' : waSock.user?.id || 'linked'})`);
       } catch (err) {
         log(`[ERROR] WhatsApp connection failed: ${err.message}`);
+        if (/logged out|expired/i.test(err.message)) waLoggedOut = true;
         canSendWa = false;
       }
     }
@@ -486,6 +505,7 @@ async function main() {
         log(`  [ERROR] ${msg}`);
         failures.push(`WhatsApp failed for ${prospect.name} (+${verified.digits}): ${err.message}`);
         if (/rate|ban|closed|logged out|429|401/i.test(err.message)) {
+          if (/logged out|401/i.test(err.message)) waLoggedOut = true;
           log('  [SAFETY HALT] WhatsApp connection/rate issue detected. Stopping WhatsApp phase immediately.');
           break;
         }
@@ -521,6 +541,14 @@ async function main() {
 
   closeGmailTransporter();
   await disconnectWhatsapp(waSock);
+  if (waSock && !waLoggedOut && isCloudWaSessionConfigured()) {
+    try {
+      const up = await uploadWhatsappSessionToCloud();
+      log(`[WA CLOUD] Updated WhatsApp session persisted: ${up.uploaded ? `OK (${up.fileCount} files)` : up.reason || up.status}`);
+    } catch (err) {
+      log(`[WA CLOUD WARN] Could not save updated session: ${err.message}`);
+    }
+  }
 
   log('========================================================================');
   log(`DONE! Gmail sent: ${emailSentTodayList.length} | WhatsApp sent: ${waSentTodayList.length} | Failures: ${failures.length}`);

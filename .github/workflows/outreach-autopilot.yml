@@ -1,4 +1,4 @@
-name: Daily B2B Outreach Autopilot (Gmail)
+name: Daily B2B Outreach Autopilot (Gmail + WhatsApp)
 
 on:
   schedule:
@@ -7,13 +7,22 @@ on:
     - cron: '30 8 * * 1-6'
   workflow_dispatch:
     inputs:
+      channel:
+        description: 'Canal à exécuter (both = Gmail + WhatsApp)'
+        required: false
+        type: choice
+        options:
+          - 'both'
+          - 'email-only'
+          - 'whatsapp-only'
+        default: 'both'
       dry_run:
-        description: 'Dry-run (aperçu des prospects sans envoyer aucun email)'
+        description: 'Dry-run (aperçu des prospects sans envoyer aucun message)'
         required: false
         type: boolean
         default: false
       test_self:
-        description: 'Envoyer 1 email de test uniquement à votre propre Gmail'
+        description: 'Envoyer 1 test uniquement à vos propres comptes (Gmail / WhatsApp)'
         required: false
         type: boolean
         default: false
@@ -22,8 +31,13 @@ on:
         required: false
         type: string
         default: ''
+      limit_wa:
+        description: 'Forcer un nombre max de WhatsApp (ex: 5 ou 20). Laisser vide pour auto.'
+        required: false
+        type: string
+        default: ''
       warmup_mode:
-        description: 'Mode warm-up progressif (Jour 1: 20, Jour 2: 35, Jour 3+: 50)'
+        description: 'Mode warm-up progressif (Email 20→35→50, WA 5→8→12→15→20)'
         required: false
         type: choice
         options:
@@ -39,10 +53,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  outreach-gmail:
-    name: Gmail B2B Outreach (50/jour)
+  outreach:
+    name: Gmail + WhatsApp B2B Outreach
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 240
 
     steps:
       - name: Checkout repository
@@ -60,6 +74,7 @@ jobs:
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
           GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
           BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+          WA_SESSION_KEY: ${{ secrets.WA_SESSION_KEY }}
         run: |
           missing=""
           if [ -z "$GMAIL_APP_PASSWORD" ]; then missing="$missing GMAIL_APP_PASSWORD"; fi
@@ -69,34 +84,49 @@ jobs:
             echo "::error::Secrets GitHub manquants:$missing. Ajoutez-les dans Settings -> Secrets and variables -> Actions."
             exit 1
           fi
-          echo "All required secrets are present."
+          if [ -z "$WA_SESSION_KEY" ]; then
+            echo "::warning::WA_SESSION_KEY is not set — WhatsApp cloud session sync will be skipped."
+          fi
+          echo "Required secrets verified."
 
       - name: Install autopilot dependencies
         working-directory: outreach-autopilot
         run: npm ci --omit=dev
 
-      - name: Run Marrakech Outreach Autopilot (Gmail only)
+      - name: Run Marrakech Outreach Autopilot
         working-directory: outreach-autopilot
         env:
           GMAIL_USER: ${{ secrets.GMAIL_USER || 'tiguidda76@gmail.com' }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
           GMAIL_FROM_NAME: Hassan Tiguidda — The Marrakech Collective
+          WHATSAPP_SELF_NUMBER: ${{ secrets.WHATSAPP_SELF_NUMBER || '212632155430' }}
           GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
           BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+          WA_SESSION_KEY: ${{ secrets.WA_SESSION_KEY }}
           ENABLE_GMAIL: 'true'
-          ENABLE_WHATSAPP: 'false'
+          ENABLE_WHATSAPP: 'true'
           DAILY_EMAIL_LIMIT: '50'
+          DAILY_WHATSAPP_LIMIT: '20'
           WARMUP_MODE: ${{ inputs.warmup_mode || 'true' }}
           EMAIL_MIN_DELAY_SEC: '45'
           EMAIL_MAX_DELAY_SEC: '105'
+          WA_MIN_DELAY_SEC: '150'
+          WA_MAX_DELAY_SEC: '300'
           CATALOGUE_URL: https://marrakech-collective-catalogue.vercel.app
           BRAND_NAME: The Marrakech Collective
           MASK_PII_LOGS: 'true'
+          INPUT_CHANNEL: ${{ inputs.channel || 'both' }}
           INPUT_DRY_RUN: ${{ inputs.dry_run || false }}
           INPUT_TEST_SELF: ${{ inputs.test_self || false }}
           INPUT_LIMIT_EMAIL: ${{ inputs.limit_email || '' }}
+          INPUT_LIMIT_WA: ${{ inputs.limit_wa || '' }}
         run: |
-          FLAGS="--email-only"
+          FLAGS=""
+          if [ "$INPUT_CHANNEL" = "email-only" ]; then
+            FLAGS="$FLAGS --email-only"
+          elif [ "$INPUT_CHANNEL" = "whatsapp-only" ]; then
+            FLAGS="$FLAGS --whatsapp-only"
+          fi
           if [ "$INPUT_DRY_RUN" = "true" ]; then
             FLAGS="$FLAGS --dry-run"
           elif [ "$INPUT_TEST_SELF" = "true" ]; then
@@ -104,6 +134,9 @@ jobs:
           fi
           if [ -n "$INPUT_LIMIT_EMAIL" ]; then
             FLAGS="$FLAGS --limit-email=$INPUT_LIMIT_EMAIL"
+          fi
+          if [ -n "$INPUT_LIMIT_WA" ]; then
+            FLAGS="$FLAGS --limit-wa=$INPUT_LIMIT_WA"
           fi
           echo "Running: node src/runDaily.js $FLAGS"
           node src/runDaily.js $FLAGS

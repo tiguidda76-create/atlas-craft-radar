@@ -53,6 +53,7 @@ export const CONFIG = {
   brandName: (process.env.BRAND_NAME || 'The Marrakech Collective').trim(),
   googleMapsApiKey: (process.env.GOOGLE_MAPS_API_KEY || '').trim(),
   blobToken: (process.env.BLOB_READ_WRITE_TOKEN || '').trim(),
+  waSessionKey: (process.env.WA_SESSION_KEY || '').trim(),
   isCi: String(process.env.GITHUB_ACTIONS || process.env.CI || '').toLowerCase() === 'true',
   maskPiiInLogs:
     String(
