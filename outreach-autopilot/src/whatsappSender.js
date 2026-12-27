@@ -3,6 +3,7 @@ import path from 'path';
 import pino from 'pino';
 import qrcode from 'qrcode-terminal';
 import makeWASocket, {
+  Browsers,
   DisconnectReason,
   fetchLatestBaileysVersion,
   useMultiFileAuthState,
@@ -13,8 +14,9 @@ export function hasWhatsappSession() {
   return fs.existsSync(path.join(WA_AUTH_DIR, 'creds.json'));
 }
 
-export async function connectWhatsapp({ allowQr = false, timeoutMs = 60000 } = {}) {
-  if (!allowQr && !hasWhatsappSession()) {
+export async function connectWhatsapp({ allowQr = false, pairingPhone = '', timeoutMs = 60000 } = {}) {
+  const cleanPairingPhone = String(pairingPhone || '').replace(/\D/g, '');
+  if (!allowQr && !cleanPairingPhone && !hasWhatsappSession()) {
     throw new Error('WhatsApp is not linked yet. Run 1-SETUP-WHATSAPP-QR.bat once to scan the QR code from your phone.');
   }
 
@@ -24,6 +26,7 @@ export async function connectWhatsapp({ allowQr = false, timeoutMs = 60000 } = {
   return new Promise((resolve, reject) => {
     let settled = false;
     let currentSock = null;
+    let pairingRequested = false;
     const timer = setTimeout(() => {
       if (!settled) {
         settled = true;
@@ -37,7 +40,7 @@ export async function connectWhatsapp({ allowQr = false, timeoutMs = 60000 } = {
         version,
         auth: state,
         logger: pino({ level: 'silent' }),
-        browser: ['Marrakech Collective Autopilot', 'Chrome', '126.0.0'],
+        browser: Browsers.ubuntu('Chrome'),
         markOnlineOnConnect: false,
         syncFullHistory: false,
       });
@@ -45,17 +48,35 @@ export async function connectWhatsapp({ allowQr = false, timeoutMs = 60000 } = {
 
       sock.ev.on('creds.update', saveCreds);
 
-      sock.ev.on('connection.update', (update) => {
+      sock.ev.on('connection.update', async (update) => {
         const { connection, lastDisconnect, qr } = update;
 
         if (qr) {
-          if (allowQr) {
+          if (cleanPairingPhone && !pairingRequested && !state.creds.registered) {
+            pairingRequested = true;
+            try {
+              const code = await sock.requestPairingCode(cleanPairingPhone);
+              const formatted = code.length === 8 ? `${code.slice(0, 4)}-${code.slice(4)}` : code;
+              console.log('\n============================================================');
+              console.log(`PAIRING_CODE=${formatted}`);
+              console.log('ON YOUR PHONE: WhatsApp -> Linked Devices -> Link a Device');
+              console.log('-> Tap "Link with phone number instead" -> Enter code above');
+              console.log('============================================================\n');
+            } catch (err) {
+              if (!settled) {
+                settled = true;
+                clearTimeout(timer);
+                try { sock.end(); } catch {}
+                reject(new Error(`Pairing code request failed: ${err.message}`));
+              }
+            }
+          } else if (allowQr) {
             console.log('\n============================================================');
             console.log('SCAN THIS QR CODE IN WHATSAPP ON YOUR PHONE:');
             console.log('WhatsApp -> Settings (⋮) -> Linked Devices -> Link a Device');
             console.log('============================================================\n');
             qrcode.generate(qr, { small: true });
-          } else if (!settled) {
+          } else if (!cleanPairingPhone && !settled) {
             settled = true;
             clearTimeout(timer);
             try { sock.end(); } catch {}

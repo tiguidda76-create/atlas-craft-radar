@@ -1,11 +1,27 @@
+import { CONFIG } from './config.js';
 import { connectWhatsapp, disconnectWhatsapp } from './whatsappSender.js';
 import { isCloudWaSessionConfigured, uploadWhatsappSessionToCloud } from './waSessionSync.js';
 
+const args = process.argv.slice(2);
+const USE_PAIRING = args.includes('--pairing');
+const phoneArg = args.find((a) => a.startsWith('--phone='));
+const PAIRING_PHONE = USE_PAIRING
+  ? (phoneArg ? phoneArg.slice('--phone='.length) : CONFIG.whatsappSelfNumber)
+  : '';
+
 async function main() {
-  console.log('Starting WhatsApp one-time QR link for The Marrakech Collective...');
+  if (USE_PAIRING) {
+    console.log(`Starting WhatsApp 8-digit pairing code link for +${PAIRING_PHONE}...`);
+  } else {
+    console.log('Starting WhatsApp one-time QR link for The Marrakech Collective...');
+  }
   console.log('Your session is saved locally in outreach-autopilot/sessions/whatsapp-auth/.\n');
   try {
-    const sock = await connectWhatsapp({ allowQr: true, timeoutMs: 180000 });
+    const sock = await connectWhatsapp({
+      allowQr: !USE_PAIRING,
+      pairingPhone: PAIRING_PHONE,
+      timeoutMs: 240000,
+    });
     const me = sock.user?.id || 'Linked account';
     console.log(`\n[SUCCESS] WhatsApp linked successfully as: ${me}`);
     console.log('Every automated WhatsApp message will now appear directly in your phone WhatsApp chats!');
