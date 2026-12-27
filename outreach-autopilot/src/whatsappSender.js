@@ -43,6 +43,7 @@ export async function connectWhatsapp({ allowQr = false, pairingPhone = '', time
         browser: Browsers.ubuntu('Chrome'),
         markOnlineOnConnect: false,
         syncFullHistory: false,
+        defaultQueryTimeoutMs: 60000,
       });
       currentSock = sock;
 
@@ -88,7 +89,7 @@ export async function connectWhatsapp({ allowQr = false, pairingPhone = '', time
           if (!settled) {
             settled = true;
             clearTimeout(timer);
-            resolve(sock);
+            setTimeout(() => resolve(sock), 2000);
           }
         } else if (connection === 'close') {
           const statusCode = lastDisconnect?.error?.output?.statusCode;

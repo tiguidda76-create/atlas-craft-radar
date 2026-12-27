@@ -11,7 +11,7 @@
     "check-gmail": "node src/checkGmail.js"
   },
   "dependencies": {
-    "@whiskeysockets/baileys": "^6.7.16",
+    "@whiskeysockets/baileys": "^7.3.1",
     "dotenv": "^16.4.7",
     "nodemailer": "^6.10.0",
     "pino": "^9.6.0",
