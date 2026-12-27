@@ -37,7 +37,7 @@ on:
         type: string
         default: ''
       warmup_mode:
-        description: 'Mode warm-up progressif (Email 20→35→50, WA 5→8→12→15→20)'
+        description: 'Mode warm-up progressif (Email 20→35→50, WA 3→5→7→10)'
         required: false
         type: choice
         options:
@@ -106,7 +106,7 @@ jobs:
           ENABLE_GMAIL: 'true'
           ENABLE_WHATSAPP: 'true'
           DAILY_EMAIL_LIMIT: '50'
-          DAILY_WHATSAPP_LIMIT: '20'
+          DAILY_WHATSAPP_LIMIT: '10'
           WARMUP_MODE: ${{ inputs.warmup_mode || 'true' }}
           EMAIL_MIN_DELAY_SEC: '45'
           EMAIL_MAX_DELAY_SEC: '105'

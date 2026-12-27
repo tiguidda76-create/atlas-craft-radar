@@ -106,12 +106,11 @@ function computeDailyTargets(state) {
     if (completedDays === 0) emailCap = Math.min(emailCap, 20);
     else if (completedDays === 1) emailCap = Math.min(emailCap, 35);
 
-    // Extra-gentle WhatsApp warm-up (protects recently restricted numbers):
-    // Day 1 -> 5, Day 2 -> 8, Day 3 -> 12, Day 4 -> 15, Day 5+ -> 20
-    if (completedWaDays === 0) waCap = Math.min(waCap, 5);
-    else if (completedWaDays === 1) waCap = Math.min(waCap, 8);
-    else if (completedWaDays === 2) waCap = Math.min(waCap, 12);
-    else if (completedWaDays === 3) waCap = Math.min(waCap, 15);
+    // Extra-gentle WhatsApp warm-up (shared number cap: max 10/day per project):
+    // Day 1 -> 3, Day 2 -> 5, Day 3 -> 7, Day 4+ -> 10
+    if (completedWaDays === 0) waCap = Math.min(waCap, 3);
+    else if (completedWaDays === 1) waCap = Math.min(waCap, 5);
+    else if (completedWaDays === 2) waCap = Math.min(waCap, 7);
   }
 
   const overrideEmail = parseNumFlag('--limit-email=');
