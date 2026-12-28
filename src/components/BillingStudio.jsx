@@ -458,7 +458,7 @@ export default function BillingStudio({
               <div className="glass-panel" style={{ padding: 12 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, gap: 10, flexWrap: 'wrap' }}>
                   <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--gold-light)', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                    <Package size={14} /> Line Items (Pick directly from your 151 craft cards)
+                    <Package size={14} /> Line Items (Pick from your {catalogue.length} reference cards)
                   </span>
                   <select className="input-dark" style={{ maxWidth: 320, padding: '5px 8px', fontSize: '0.78rem' }} defaultValue="" onChange={(e) => { addCatalogueItemToInvoice(e.target.value); e.target.value = ''; }}>
                     <option value="">+ Add Craft from Catalogue...</option>

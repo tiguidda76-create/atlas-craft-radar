@@ -204,7 +204,7 @@ export default function CatalogueStudio({
           <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
             <Filter size={14} color="#94a3b8" />
             {[
-              { id: 'all', label: 'All Cards (151)' },
+              { id: 'all', label: `All Cards (${catalogue.length})` },
               { id: 'editorial', label: 'Priced Editorial (87)' },
               { id: 'photo', label: 'Clean Lookbook Photos (64)' },
             ].map((sf) => (

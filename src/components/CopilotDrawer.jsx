@@ -6,7 +6,7 @@ const QUICK_COMMANDS = [
   'Scan Lyon for boho boutiques',
   'Launch pitch swarm France',
   'Find missing emails',
-  'Curate a lighting starter pack',
+  'Curate a lighting B2B selection',
   'Shipping & HS codes to Europe',
   'Open Billing / New Proforma',
 ];

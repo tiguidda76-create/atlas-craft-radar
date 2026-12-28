@@ -617,7 +617,7 @@ export default function SwarmOrchestrator({
             </h3>
             <p style={{ margin: '4px 0 0', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
               1 clic lance <strong>Orchestrator</strong> → <strong>Scout (0 chaînes)</strong> →{' '}
-              <strong>[Detective Email/IG + Mobile WA]</strong> → <strong>Curator 150 Pièces &amp; Quality-Gate</strong>.
+              <strong>[Detective Email/IG + Mobile WA]</strong> → <strong>Curator {catalogue.length} Modèles &amp; Quality-Gate</strong>.
             </p>
           </div>
 

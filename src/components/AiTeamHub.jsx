@@ -12,17 +12,17 @@ const AI_AGENTS = [
     badge: '24/7 CLOSING',
     color: '#e6a15c',
     icon: UserCheck,
-    desc: 'Paste any European buyer reply (price objection, shipping question, sample request) → get an instant diplomatic reply ready for Gmail or WhatsApp.',
-    placeholder: 'Paste the prospect\'s email or WhatsApp message here (e.g., "What are your prices for 10 doum pendant lamps shipped to Lyon?")...',
+    desc: 'Paste any European buyer reply (price objection, production lead time, shipping question) → get an instant diplomatic reply ready for Gmail or WhatsApp.',
+    placeholder: 'Paste the prospect\'s email or WhatsApp message here (e.g., "What are your prices and lead times for 20 doum pendant lamps shipped to Lyon?")...',
   },
   {
     id: 'curator',
     name: 'Curator IA — Catalogue Bundler',
-    badge: '151 CARDS',
+    badge: '165 CARDS',
     color: '#10b981',
     icon: Package,
-    desc: 'Builds custom starter packs from your real 151 Marrakech Collective cards matched to a boutique\'s style, country, and budget.',
-    placeholder: 'Describe the client (e.g., "Boho concept store in Copenhagen, €500 budget, loves raffia lamps, baskets & wooden trays")...',
+    desc: 'Builds curated B2B assortments from your Marrakech Collective reference catalogue matched to a buyer\'s style, country, and budget.',
+    placeholder: 'Describe the client (e.g., "Boho concept store in Copenhagen, €1500 budget, loves raffia lamps, baskets & wooden trays")...',
   },
   {
     id: 'logistics',
@@ -152,7 +152,7 @@ export default function AiTeamHub({
           Atlas Craft AI Team — Autonomous Sales, Curation & Export Squad
         </h2>
         <p style={{ color: 'var(--text-secondary)', fontSize: '0.86rem', marginTop: 4 }}>
-          Select a specialist AI agent below to reply to European buyers, assemble starter packs from your 151 cards,
+          Select a specialist AI agent below to reply to European buyers, curate B2B assortments from your reference catalogue,
           or prepare Marrakech → EU export quotes.
         </p>
 

@@ -611,7 +611,7 @@ export default function App() {
   const formatPriceDisplay = (minP, maxP) => {
     if (minP != null && maxP != null && maxP > minP) return `${minP} € – ${maxP} €`;
     if (minP != null) return `From ${minP} €`;
-    return 'On Request (No MOQ)';
+    return 'On Request (Made to Order)';
   };
 
   const handleAddCatalogueItem = async (payload) => {
@@ -638,7 +638,7 @@ export default function App() {
       title_en: payload.title_en,
       title_fr: (payload.title_fr || payload.title_en).toUpperCase(),
       category: payload.category,
-      description: payload.description || `${payload.title_en}. Handcrafted in Marrakech. Available with No MOQ.`,
+      description: payload.description || `${payload.title_en}. Handcrafted to order in Marrakech with partner artisans for medium & bulk B2B orders.`,
       skus: payload.skus || [],
       min_price_eur: payload.min_price_eur,
       max_price_eur: payload.max_price_eur,
@@ -824,7 +824,7 @@ export default function App() {
       client_name: quoteReq.buyer_name || quoteReq.visitor_ref || `Catalogue Guest (${quoteReq.city || quoteReq.country || 'EU'})`,
       client_country: quoteReq.buyer_location || [quoteReq.city, quoteReq.country].filter(Boolean).join(', ') || 'Europe',
       items: mappedItems,
-      notes: `Generated from Online Catalogue Quote Bag (${new Date(quoteReq.timestamp || Date.now()).toLocaleDateString()}) · Direct Marrakech Workshop · No MOQ.`,
+      notes: `Generated from Online Catalogue Quote Bag (${new Date(quoteReq.timestamp || Date.now()).toLocaleDateString()}) · Made to order in Marrakech (typically 2–3+ weeks production) · Export shipping quoted per order.`,
     });
     setActiveTab('billing');
     setMobileMenuOpen(false);
@@ -976,7 +976,7 @@ export default function App() {
             <div>
               <div style={{ fontWeight: 800, fontSize: '0.98rem' }}>{tabTitles[activeTab] || 'Atlas Craft OS'}</div>
               <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-                The Marrakech Collective · Direct Artisan Wholesale & Small-Quantity Orders
+                The Marrakech Collective · Made-to-Order Marrakech Craft Sourcing &amp; B2B Collections
               </div>
             </div>
           </div>

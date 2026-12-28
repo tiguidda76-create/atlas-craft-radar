@@ -289,7 +289,7 @@ export default function ProspectsCRM({
               European Prospects Radar CRM ({filtered.length} / {prospects.length})
             </h2>
             <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-              Wholesalers, physical boutiques, concept stores & online shops — auto-matched to your 151 craft cards.
+              Wholesalers, physical boutiques, concept stores &amp; interior studios — auto-matched to your reference catalogue.
             </p>
           </div>
 
@@ -410,7 +410,7 @@ export default function ProspectsCRM({
               <tr>
                 <th>Business & Location</th>
                 <th>Type</th>
-                <th>Craft Match (151 Cards)</th>
+                <th>Craft Match</th>
                 <th>Fit</th>
                 <th>Stage</th>
                 <th style={{ textAlign: 'right' }}>Actions</th>

@@ -168,7 +168,7 @@ export default function SettingsModal({
               </div>
             </div>
             <div style={{ marginTop: 10 }}>
-              <label style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>Workshop Address</label>
+              <label style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>Marrakech Business Address</label>
               <input type="text" className="input-dark" style={{ width: '100%', marginTop: 4 }} value={address} onChange={(e) => setAddress(e.target.value)} />
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 10 }}>

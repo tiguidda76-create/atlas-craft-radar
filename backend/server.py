@@ -1,7 +1,7 @@
 """
 Atlas Craft Radar — Backend API Server
 Powered by FastAPI + SQLite + Google Places API (New) Live Proxy
-Designed for The Marrakech Collective (Direct-from-Marrakech B2B Crafts & No-MOQ Wholesale)
+Designed for The Marrakech Collective (Marrakech Made-to-Order Craft Sourcing & B2B Collections)
 """
 
 from __future__ import annotations

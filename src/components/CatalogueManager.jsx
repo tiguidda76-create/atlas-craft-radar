@@ -248,7 +248,7 @@ export default function CatalogueManager({
               <Download size={15} /> Export JSON
             </button>
             {!backendOnline && (
-              <button className="btn-ghost" onClick={onResetCatalogue} title="Restore default 151 items">
+              <button className="btn-ghost" onClick={onResetCatalogue} title="Restore default catalogue">
                 <RotateCcw size={14} /> Reset
               </button>
             )}
@@ -560,7 +560,7 @@ export default function CatalogueManager({
                   style={{ width: '100%', marginTop: 4 }}
                   value={form.description}
                   onChange={(e) => setForm({ ...form, description: e.target.value })}
-                  placeholder="Materials, dimensions, artisan details, No MOQ availability..."
+                  placeholder="Materials, dimensions, artisan details, made-to-order lead time..."
                 />
               </div>
 
