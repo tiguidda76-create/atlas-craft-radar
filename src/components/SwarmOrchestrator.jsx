@@ -78,7 +78,7 @@ export default function SwarmOrchestrator({
   const [selectedNiche, setSelectedNiche] = useState('concept');
   const [query, setQuery] = useState(buildCityNicheQuery(EU_ZONES[0], 'concept'));
   const [maxLeads, setMaxLeads] = useState(6);
-  const [defaultAngle, setDefaultAngle] = useState('no_moq'); // 'no_moq' | 'discovery_box' | 'warm_followup'
+  const [defaultAngle, setDefaultAngle] = useState('sourcing'); // 'sourcing' | 'bespoke' | 'warm_followup'
   const [running, setRunning] = useState(false);
   const [batchSending, setBatchSending] = useState(false);
   const [toast, setToast] = useState('');
@@ -509,7 +509,7 @@ export default function SwarmOrchestrator({
           const opportunityReason =
             `${lead.primary_type || 'Boutique indépendante'} à ${lead.city || lead.country}. ` +
             `Forte affinité : ${(lead.categories || ['Déco Artisanale']).slice(0, 2).join(', ')}. ` +
-            `Idéal pour offre No-MOQ ou Coffret Découverte 240 € livré.`;
+            `Idéal pour commandes B2B sur mesure ou séries moyennes/grossistes (fabrication 2–3 sem.).`;
 
           return {
             ...lead,
@@ -802,8 +802,8 @@ export default function SwarmOrchestrator({
             style={{ flex: '1 1 260px' }}
           />
           <select className="input-dark" value={defaultAngle} onChange={(e) => setDefaultAngle(e.target.value)}>
-            <option value="no_moq">🎯 Angle : No-MOQ Direct</option>
-            <option value="discovery_box">📦 Angle : Coffret 240 € Livré</option>
+            <option value="sourcing">🎯 Angle : Sourcing & Sur Commande</option>
+            <option value="bespoke">✨ Angle : Collection Sur-Mesure / Gros</option>
             <option value="warm_followup">🔥 Angle : Relance Chaude</option>
           </select>
           <select className="input-dark" value={maxLeads} onChange={(e) => setMaxLeads(Number(e.target.value))}>
@@ -1232,8 +1232,8 @@ export default function SwarmOrchestrator({
                       </span>
                       <div style={{ display: 'flex', gap: 4 }}>
                         {[
-                          { id: 'no_moq', label: 'No-MOQ' },
-                          { id: 'discovery_box', label: '240€ Box' },
+                          { id: 'sourcing', label: 'Sur Commande' },
+                          { id: 'bespoke', label: 'Collection / Gros' },
                           { id: 'warm_followup', label: 'Relance' },
                         ].map((a) => (
                           <button

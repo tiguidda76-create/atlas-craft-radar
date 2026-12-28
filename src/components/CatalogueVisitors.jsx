@@ -12,7 +12,8 @@ const EVENT_LABELS = {
   item_zoom: { label: 'Zoomed Craft Piece', badge: 'badge-purple' },
   add_to_quote: { label: '🔥 Added to Quote Bag', badge: 'badge-gold' },
   quote_submit: { label: '🛍️ Submitted Quote Bag', badge: 'badge-emerald' },
-  sample_box_click: { label: '📦 Discovery Box Interest', badge: 'badge-gold' },
+  custom_quote_click: { label: '🔥 Custom B2B Quote Click', badge: 'badge-gold' },
+  sample_box_click: { label: '📦 Legacy Box Click', badge: 'badge-gold' },
   whatsapp_click: { label: '🔥 Clicked WhatsApp', badge: 'badge-emerald' },
   email_click: { label: '🔥 Clicked Email Quote', badge: 'badge-emerald' },
 };

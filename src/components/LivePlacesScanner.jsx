@@ -447,22 +447,22 @@ export default function LivePlacesScanner({
 
     if (lang === 'fr') {
       return {
-        subject: 'Artisan à Marrakech – The Marrakech Collective',
+        subject: `Sourcing & créations artisanales du Maroc pour ${place.name} · The Marrakech Collective`,
         body:
           `Bonjour l'équipe de ${place.name},\n\n` +
           `Nous apprécions beaucoup votre sélection (${cats}).\n\n` +
-          `Basés à Marrakech (The Marrakech Collective), nous fabriquons en direct de l'artisanat marocain fait main — sans aucun minimum de commande (No MOQ), avec tarifs atelier en EUR et livraison porte-à-porte vers ${country}.\n\n` +
-          `Catalogue : ${catUrl}\n\n` +
+          `Basés à Marrakech (The Marrakech Collective), nous accompagnons les boutiques et professionnels dans le sourcing et la fabrication sur commande d'artisanat marocain avec notre réseau de maîtres artisans (sans stock, délai habituel 2 à 3 semaines selon les pièces, moyennes et grandes quantités, expédition vers ${country} chiffrée sur devis).\n\n` +
+          `Catalogue de référence : ${catUrl}\n\n` +
           `Bien cordialement,\n${sig}`,
       };
     }
     return {
-      subject: 'Direct from Marrakech – The Marrakech Collective',
+      subject: `Moroccan Craft Sourcing & Made-to-Order Collections for ${place.name} · The Marrakech Collective`,
       body:
         `Hello ${place.name} Team,\n\n` +
         `We admire your curated selection (${cats}).\n\n` +
-        `We are independent artisans in Marrakech (The Marrakech Collective), crafting authentic handmade Moroccan decor with No Minimum Order Quantity (No MOQ), direct EUR workshop pricing, and door-to-door shipping to ${country}.\n\n` +
-        `Catalogue: ${catUrl}\n\n` +
+        `Based in Marrakech (The Marrakech Collective), we partner with boutiques and wholesalers to source and produce made-to-order Moroccan homeware with local master artisans (no off-the-shelf stock, typical 2–3+ weeks production, medium & bulk B2B orders, export shipping to ${country} quoted per order).\n\n` +
+        `Reference Catalogue: ${catUrl}\n\n` +
         `Warm regards,\n${sig}`,
     };
   };

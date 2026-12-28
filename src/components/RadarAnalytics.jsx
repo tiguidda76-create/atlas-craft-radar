@@ -265,8 +265,8 @@ export default function RadarAnalytics({
       >
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6, flexWrap: 'wrap' }}>
-            <span className="badge badge-gold">DIRECT FROM MARRAKECH</span>
-            <span className="badge badge-emerald">NO MINIMUM ORDER (NO MOQ)</span>
+            <span className="badge badge-gold">MARRAKECH SOURCING PARTNER</span>
+            <span className="badge badge-emerald">MADE TO ORDER · MEDIUM &amp; BULK B2B</span>
             <span className="badge badge-sky">EUROPE B2B EXPANSION</span>
           </div>
           <h2 className="font-editorial" style={{ fontSize: '1.9rem', fontWeight: 700, letterSpacing: '0.01em' }}>
@@ -649,8 +649,8 @@ export default function RadarAnalytics({
             ))}
           </div>
           <div style={{ marginTop: 14, fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-            Tip: Pitch <strong>Concept Stores & Physical Boutiques</strong> with your <strong>No MOQ</strong> small-batch
-            offer, and pitch <strong>Wholesalers</strong> with tiered bulk EUR pricing.
+            Tip: Pitch <strong>Concept Stores, Interior Studios &amp; Wholesalers</strong> with your <strong>made-to-order sourcing</strong>{' '}
+            and medium-to-bulk collection development (2–3+ weeks production, quoted per order).
           </div>
         </div>
 

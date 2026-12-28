@@ -152,10 +152,11 @@ export function getTrackedCatalogueUrl(boutiqueName = '') {
 }
 
 /**
- * Quality-Gate verified Message #1 generator (Clean signature, NO ICE, NO "150 pieces",
- * short subject line, tracked ?ref= catalogue link, localized EN/FR/DE/ES).
+ * Quality-Gate verified Message #1 generator (Clean signature, NO ICE,
+ * short subject line, tracked ?ref= catalogue link, localized EN/FR/DE/ES,
+ * honest made-to-order Marrakech sourcing & medium/bulk B2B positioning).
  */
-export function buildVerifiedCraftPitch(lead = {}, matchedCards = [], angle = 'no_moq') {
+export function buildVerifiedCraftPitch(lead = {}, matchedCards = [], angle = 'sourcing') {
   const lang = resolveLeadLanguage(lead);
   const country = lead.country || lead._country || 'Europe';
   const name = lead.name || 'Boutique';
@@ -171,20 +172,24 @@ export function buildVerifiedCraftPitch(lead = {}, matchedCards = [], angle = 'n
 
   const subject =
     lang === 'fr'
-      ? 'Artisan à Marrakech – The Marrakech Collective'
-      : 'Direct from Marrakech – The Marrakech Collective';
+      ? `Sourcing & créations artisanales du Maroc pour ${name} · The Marrakech Collective`
+      : lang === 'de'
+      ? `Marokkanisches Handwerk & Sourcing auf Bestellung für ${name} · The Marrakech Collective`
+      : lang === 'es'
+      ? `Sourcing y colecciones artesanales de Marruecos para ${name} · The Marrakech Collective`
+      : `Moroccan Craft Sourcing & Made-to-Order Collections for ${name} · The Marrakech Collective`;
 
-  if (angle === 'discovery_box') {
+  if (angle === 'bespoke' || angle === 'discovery_box') {
     if (lang === 'fr') {
       return {
         lang,
         subject,
         body:
           `Bonjour l'équipe de ${name},\n\n` +
-          `Nous apprécions beaucoup votre sélection déco et pensons que ces créations faites main à Marrakech s'intégreraient parfaitement chez vous :\n` +
+          `Nous apprécions beaucoup votre sélection déco et pensons que ces créations artisanales marocaines s'intégreraient parfaitement chez vous :\n` +
           `${cardLines ? `${cardLines}\n\n` : ''}` +
-          `Pour tester sans risque la qualité de notre atelier, nous proposons un Coffret Découverte Boutique (5 pièces best-sellers) à 240 € tout compris, livraison express DHL/FedEx vers ${country} incluse — et aucun minimum de commande (No MOQ) ensuite.\n\n` +
-          `Catalogue : ${catUrl}\n\n` +
+          `Basés à Marrakech, nous accompagnons les boutiques et professionnels dans le sourcing et le développement de collections sur commande auprès de notre réseau de maîtres artisans (sans stock, délai habituel de 2 à 3 semaines selon les pièces, moyennes et grandes quantités, expédition vers ${country} chiffrée sur devis).\n\n` +
+          `Catalogue de référence : ${catUrl}\n\n` +
           `Bien cordialement,\n${sig}`,
       };
     }
@@ -194,10 +199,10 @@ export function buildVerifiedCraftPitch(lead = {}, matchedCards = [], angle = 'n
         subject,
         body:
           `Hallo liebes ${name}-Team,\n\n` +
-          `Ihre Boutique-Auswahl gefällt uns sehr — diese handgefertigten Stücke aus unserer Werkstatt in Marrakesch passen wunderbar dazu:\n` +
+          `Ihre Boutique-Auswahl gefällt uns sehr — diese handgefertigten Stücke aus Marrakesch passen wunderbar dazu:\n` +
           `${cardLines ? `${cardLines}\n\n` : ''}` +
-          `Für einen einfachen Test bieten wir unsere 5-teilige Boutique-Discovery-Box für 240 € komplett inkl. DHL/FedEx-Lieferung nach ${country} an — danach jederzeit ohne Mindestbestellmenge (No MOQ).\n\n` +
-          `Katalog: ${catUrl}\n\n` +
+          `Mit Sitz in Marrakesch unterstützen wir Boutiquen und Großhändler beim Sourcing und der Entwicklung eigener Kollektionen auf Bestellung mit unserem Netzwerk lokaler Meisterhandwerker (kein Lagerbestand, übliche Produktionszeit 2–3+ Wochen, mittlere bis größere B2B-Mengen, Versand nach ${country} auf Anfrage).\n\n` +
+          `Referenzkatalog: ${catUrl}\n\n` +
           `Herzliche Grüße,\n${sig}`,
       };
     }
@@ -207,10 +212,10 @@ export function buildVerifiedCraftPitch(lead = {}, matchedCards = [], angle = 'n
         subject,
         body:
           `Hola equipo de ${name},\n\n` +
-          `Admiramos vuestra selección y creemos que estas piezas artesanales hechas a mano en Marrakech encajarían genial:\n` +
+          `Admiramos vuestra selección y creemos que estas piezas artesanales de Marruecos encajarían genial:\n` +
           `${cardLines ? `${cardLines}\n\n` : ''}` +
-          `Para probar nuestra calidad sin riesgo, ofrecemos una Caja Descubrimiento Boutique (5 piezas) por 240 € todo incluido con envío DHL/FedEx a ${country} — y sin pedido mínimo (No MOQ).\n\n` +
-          `Catálogo: ${catUrl}\n\n` +
+          `Con sede en Marrakech, acompañamos a boutiques y mayoristas en el sourcing y desarrollo de colecciones bajo pedido con nuestra red de maestros artesanos (sin stock, plazo habitual de producción 2–3+ semanas, pedidos medianos y al por mayor, envío a ${country} presupuestado a medida).\n\n` +
+          `Catálogo de referencia: ${catUrl}\n\n` +
           `Un saludo cordial,\n${sig}`,
       };
     }
@@ -219,10 +224,10 @@ export function buildVerifiedCraftPitch(lead = {}, matchedCards = [], angle = 'n
       subject,
       body:
         `Hello ${name} Team,\n\n` +
-        `We love your curated aesthetic and picked 3 handmade Marrakech pieces that fit your store:\n` +
+        `We love your curated aesthetic and picked 3 handmade Moroccan reference pieces that fit your store:\n` +
         `${cardLines ? `${cardLines}\n\n` : ''}` +
-        `To make trying our workshop effortless, we offer a Curated 5-Piece Boutique Discovery Box for €240 all-in (DHL/FedEx delivery to ${country} included) — and No Minimum Order Quantity (No MOQ) on all future orders.\n\n` +
-        `Catalogue: ${catUrl}\n\n` +
+        `Based in Marrakech, we partner with European boutiques and wholesalers to source and develop custom collections made to order with our network of local master artisans (no off-the-shelf stock, typical 2–3+ weeks production, medium & bulk B2B orders, export shipping to ${country} quoted per order).\n\n` +
+        `Reference Catalogue: ${catUrl}\n\n` +
         `Warm regards,\n${sig}`,
     };
   }
@@ -234,9 +239,9 @@ export function buildVerifiedCraftPitch(lead = {}, matchedCards = [], angle = 'n
         subject,
         body:
           `Bonjour l'équipe de ${name},\n\n` +
-          `Petit suivi rapide suite à notre message concernant nos créations artisanales faites main à Marrakech.\n\n` +
-          `Souhaitez-vous recevoir un devis rapide en EUR (livraison porte-à-porte vers ${country} incluse) ou tester notre Coffret Découverte 5 pièces à 240 € livré ? Aucun minimum de commande.\n\n` +
-          `Catalogue : ${catUrl}\n\n` +
+          `Petit suivi rapide suite à notre message concernant notre accompagnement en sourcing et créations artisanales marocaines sur commande depuis Marrakech.\n\n` +
+          `Si certaines pièces vous intéressent pour une prochaine commande (moyennes ou grandes quantités, fabrication 2 à 3 semaines hors transport), partagez-moi vos références et quantités pour un devis précis incluant l'expédition vers ${country}.\n\n` +
+          `Catalogue de référence : ${catUrl}\n\n` +
           `Bien cordialement,\n${sig}`,
       };
     }
@@ -245,24 +250,24 @@ export function buildVerifiedCraftPitch(lead = {}, matchedCards = [], angle = 'n
       subject,
       body:
         `Hello ${name} Team,\n\n` +
-        `Quick follow-up regarding our handmade Moroccan decor crafted in Marrakech.\n\n` +
-        `Would you like a fast EUR quote with door-to-door shipping to ${country}, or our €240 5-Piece Boutique Discovery Box (delivery included)? No minimum order quantity.\n\n` +
-        `Catalogue: ${catUrl}\n\n` +
+        `Quick follow-up regarding our made-to-order Moroccan craft sourcing from Marrakech.\n\n` +
+        `If any pieces fit an upcoming assortment or project (medium & bulk B2B orders, typical 2–3+ weeks production prior to shipping), share the references and estimated quantities and I'll send a tailored EUR quote including shipping to ${country}.\n\n` +
+        `Reference Catalogue: ${catUrl}\n\n` +
         `Warm regards,\n${sig}`,
     };
   }
 
-  // Default: No-MOQ Direct Marrakech Artisan Pitch
+  // Default: Made-to-Order Marrakech Sourcing Pitch
   if (lang === 'fr') {
     return {
       lang,
       subject,
       body:
         `Bonjour l'équipe de ${name},\n\n` +
-        `Nous apprécions beaucoup l'univers de votre boutique et avons sélectionné quelques créations de notre atelier à Marrakech qui vous correspondent :\n` +
+        `Nous apprécions beaucoup l'univers de votre boutique et avons repéré quelques modèles artisanaux qui vous correspondent :\n` +
         `${cardLines ? `${cardLines}\n\n` : ''}` +
-        `Nous fabriquons en direct à Marrakech sans aucun minimum de commande (No MOQ), avec tarifs atelier en EUR (-12% dès 10 pcs, -20% dès 25 pcs) et livraison porte-à-porte vers ${country}.\n\n` +
-        `Catalogue : ${catUrl}\n\n` +
+        `Basés à Marrakech, nous travaillons avec un réseau de maîtres artisans locaux sur commande (sans stock, délai habituel de fabrication de 2 à 3 semaines selon les pièces) principalement pour des commandes de moyennes à grandes quantités, avec tarifs professionnels dégressifs en EUR et expédition organisée vers ${country} sur devis.\n\n` +
+        `Catalogue de référence : ${catUrl}\n\n` +
         `Bien cordialement,\n${sig}`,
     };
   }
@@ -272,10 +277,10 @@ export function buildVerifiedCraftPitch(lead = {}, matchedCards = [], angle = 'n
       subject,
       body:
         `Hallo liebes ${name}-Team,\n\n` +
-        `Ihre kuratierte Auswahl gefällt uns sehr — hier sind 3 handgefertigte Stücke aus unserer Werkstatt in Marrakesch:\n` +
+        `Ihre kuratierte Auswahl gefällt uns sehr — hier sind 3 handgefertigte Referenzmodelle aus Marrakesch:\n` +
         `${cardLines ? `${cardLines}\n\n` : ''}` +
-        `Wir liefern direkt aus Marrakesch ohne Mindestbestellmenge (No MOQ), mit direkten EUR-Werkstattpreisen und Tür-zu-Tür-Versand nach ${country}.\n\n` +
-        `Katalog: ${catUrl}\n\n` +
+        `Mit Sitz in Marrakesch koordinieren wir Auftragsfertigungen mit unserem Netzwerk lokaler Meisterhandwerker (kein Lagerbestand, übliche Produktionszeit 2–3+ Wochen), vor allem für mittlere bis größere B2B-Mengen, mit EUR-Richtpreisen und individuell kalkuliertem Versand nach ${country}.\n\n` +
+        `Referenzkatalog: ${catUrl}\n\n` +
         `Herzliche Grüße,\n${sig}`,
     };
   }
@@ -285,10 +290,10 @@ export function buildVerifiedCraftPitch(lead = {}, matchedCards = [], angle = 'n
       subject,
       body:
         `Hola equipo de ${name},\n\n` +
-        `Nos encanta el estilo de vuestra tienda y hemos seleccionado 3 piezas hechas a mano en Marrakech para vosotros:\n` +
+        `Nos encanta el estilo de vuestra tienda y hemos seleccionado 3 referencias artesanales de Marruecos para vosotros:\n` +
         `${cardLines ? `${cardLines}\n\n` : ''}` +
-        `Trabajamos directo desde nuestro taller sin pedido mínimo (No MOQ), con precios en EUR y envío puerta a puerta a ${country}.\n\n` +
-        `Catálogo: ${catUrl}\n\n` +
+        `Desde Marrakech coordinamos producción bajo pedido con nuestra red de maestros artesanos (sin stock, plazo habitual de 2–3+ semanas según piezas), enfocada en pedidos profesionales medianos y al por mayor, con precios orientativos en EUR y envío a ${country} bajo presupuesto.\n\n` +
+        `Catálogo de referencia: ${catUrl}\n\n` +
         `Un saludo cordial,\n${sig}`,
     };
   }
@@ -297,10 +302,10 @@ export function buildVerifiedCraftPitch(lead = {}, matchedCards = [], angle = 'n
     subject,
     body:
       `Hello ${name} Team,\n\n` +
-      `We admire your curated collection and selected 3 handmade pieces from our Marrakech workshop that match your store:\n` +
+      `We admire your curated collection and selected 3 handmade Moroccan reference pieces that match your store:\n` +
       `${cardLines ? `${cardLines}\n\n` : ''}` +
-      `We supply directly from Marrakech with No Minimum Order Quantity (No MOQ), direct EUR workshop pricing (-12% on 10+ pcs, -20% on 25+ pcs), and door-to-door shipping to ${country}.\n\n` +
-      `Catalogue: ${catUrl}\n\n` +
+      `Based in Marrakech, we coordinate made-to-order production with our network of local master artisans (no off-the-shelf stock, typical 2–3+ weeks production depending on pieces), focusing on medium and bulk B2B orders with volume-adjusted EUR pricing and export shipping to ${country} quoted per order.\n\n` +
+      `Reference Catalogue: ${catUrl}\n\n` +
       `Warm regards,\n${sig}`,
   };
 }

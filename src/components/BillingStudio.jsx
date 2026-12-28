@@ -54,7 +54,7 @@ export default function BillingStudio({
     discount: 0,
     due_date: '',
     include_bank: true,
-    notes: 'Direct from Marrakech Workshop · No Minimum Order Quantity (No MOQ) · Delivery 5–10 business days.',
+    notes: 'Made to order in Marrakech with partner artisans · Typical production 2–3+ weeks (excluding transit) · Export shipping quoted per order.',
     items: [
       { ref: 'Ref. 9616-S1', description: 'Handmade Artisanal Doum Fringe Pendant Lamp (Large)', qty: 4, unit_price: 45 },
     ],
@@ -292,7 +292,7 @@ export default function BillingStudio({
                 ...prev,
                 shipping_cost: shipCalc.estShip,
                 client_country: shipCalc.zone.label.split('/')[0].trim(),
-                notes: `Direct from Marrakech Workshop · ${shipMode === 'air' ? 'DHL/FedEx Express Air' : 'Morocco–EU Road Groupage'} (${shipCalc.days}) · No MOQ.`,
+                notes: `Made to order in Marrakech (typically 2–3+ weeks production) · ${shipMode === 'air' ? 'DHL/FedEx Express Air' : 'Morocco–EU Road Groupage'} (transit est. ${shipCalc.days}).`,
               }));
               setShowBuilder(true);
             }}

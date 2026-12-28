@@ -470,7 +470,7 @@ def format_price_display(min_p: Optional[float], max_p: Optional[float]) -> str:
         return f"{int(min_p) if min_p == int(min_p) else min_p} € – {int(max_p) if max_p == int(max_p) else max_p} €"
     if min_p is not None:
         return f"From {int(min_p) if min_p == int(min_p) else min_p} €"
-    return "On Request (No MOQ)"
+    return "On Request (Made to Order)"
 
 
 @app.get("/api/catalogue")
@@ -533,7 +533,7 @@ def create_catalogue_item(payload: CatalogueCreate):
         "title_en": payload.title_en.strip(),
         "category": payload.category.strip() or "Home Decor & Objects",
         "description": payload.description.strip()
-        or f"{payload.title_en.strip()}. Handcrafted in Marrakech. Available with no minimum order quantity (No MOQ) or wholesale bulk.",
+        or f"{payload.title_en.strip()}. Handcrafted to order in Marrakech with partner master artisans for medium & bulk B2B orders.",
         "skus": [s.strip() for s in payload.skus if s.strip()],
         "min_price_eur": payload.min_price_eur,
         "max_price_eur": payload.max_price_eur,
@@ -1032,7 +1032,7 @@ async def refresh_place_details(place_id: str):
 
 
 # ---------------------------------------------------------------------------
-# Multilingual Outreach Generator (Direct from Marrakech + No MOQ)
+# Multilingual Outreach Generator (Marrakech Craft Sourcing & Made-to-Order B2B)
 # ---------------------------------------------------------------------------
 
 @app.post("/api/outreach/generate")
@@ -1051,81 +1051,83 @@ def generate_outreach(req: OutreachGenerateRequest):
 
     lang = (req.language or "en").lower()
     if lang == "fr":
-        subject = f"Artisan à Marrakech – {brand}"
+        subject = f"Sourcing & créations artisanales du Maroc · {brand}"
         body = (
             f"Bonjour l'équipe de {req.prospect_name},\n\n"
             f"Nous apprécions beaucoup la sélection de {req.prospect_name}, notamment autour de : {focus}.\n\n"
-            f"Basés à Marrakech ({brand}), nous fabriquons et fournissons directement de l'artisanat marocain authentique fait main "
-            f"(luminaires en fibre naturelle et laiton, vannerie & cabas, arts de la table en bois et céramique, tapis berbères, décoration).\n\n"
-            f"Notre avantage pour les boutiques et grossistes en {req.country} :\n"
-            f"• Aucun minimum de commande (No MOQ) : testez librement de petites quantités ou du sur-mesure\n"
-            f"• Prix direct atelier en EUR (€) et tarifs dégressifs sur volumes grossistes\n"
-            f"• Expédition porte-à-porte vers l'Europe{skus_line}\n\n"
-            f"Souhaitez-vous recevoir notre catalogue PDF organisé par catégorie ({cats_text}) ?\n\n"
+            f"Basés à Marrakech ({brand}), nous accompagnons les boutiques, décorateurs et grossistes en {req.country} dans le sourcing et la création de collections artisanales marocaines "
+            f"(luminaires en fibre naturelle et laiton, vannerie & cabas, arts de la table en bois et céramique, tapis berbères, décoration), en lien direct avec notre réseau de maîtres artisans locaux.\n\n"
+            f"Notre fonctionnement :\n"
+            f"• Fabrication à la commande (sans stock) : délai habituel de 2 à 3 semaines selon les pièces et les volumes, hors transport\n"
+            f"• Commandes de moyennes à grandes quantités avec tarifs professionnels dégressifs en EUR (€)\n"
+            f"• Accompagnement complet & expédition organisée vers {req.country} sur devis{skus_line}\n\n"
+            f"Souhaitez-vous consulter notre catalogue de référence ({cats_text}) ou recevoir un devis personnalisé selon vos quantités ?\n\n"
             f"Bien cordialement,\n{sig}"
         )
     elif lang == "es":
-        subject = f"Artesano en Marrakech – {brand}"
+        subject = f"Sourcing y colecciones artesanales de Marruecos · {brand}"
         body = (
             f"Hola equipo de {req.prospect_name},\n\n"
             f"Nos encanta vuestra selección en {req.prospect_name}, especialmente en {focus}.\n\n"
-            f"Somos un taller artesanal en Marrakech ({brand}) que produce artesanía marroquí hecha a mano "
-            f"(lámparas de fibra natural y latón, cestería, madera natural, cerámica, alfombras bereberes y decoración).\n\n"
-            f"• Sin cantidad mínima de pedido (No MOQ): ideal para probar piezas o hacer pedidos a medida\n"
-            f"• Precios directos de taller en EUR (€) para pequeñas tiendas y mayoristas\n"
-            f"• Envío puerta a puerta a {req.country}{skus_line}\n\n"
-            f"¿Podemos enviaros nuestro catálogo en PDF con precios mayoristas?\n\n"
+            f"Con sede en Marrakech, en {brand} colaboramos con boutiques y mayoristas en {req.country} para el sourcing y producción bajo pedido de decoración artesanal marroquí "
+            f"(lámparas de fibra natural y latón, cestería, madera natural, cerámica, alfombras bereberes y decoración) junto a nuestra red local de maestros artesanos.\n\n"
+            f"• Fabricación bajo pedido (sin stock): plazo habitual de producción de 2 a 3+ semanas según piezas y cantidades, antes del envío\n"
+            f"• Enfoque en pedidos B2B medianos y al por mayor con precios orientativos en EUR (€) ajustados por volumen\n"
+            f"• Control de calidad y envío internacional a {req.country} presupuestado según volumen y destino{skus_line}\n\n"
+            f"¿Podemos compartir nuestro catálogo de referencia y preparar un presupuesto según vuestras cantidades?\n\n"
             f"Un cordial saludo,\n{sig}"
         )
     elif lang == "de":
-        subject = f"Direkt aus Marrakesch – {brand}"
+        subject = f"Marokkanisches Handwerk & Sourcing auf Bestellung · {brand}"
         body = (
             f"Hallo Team von {req.prospect_name},\n\n"
             f"uns gefällt Ihre kuratierte Auswahl bei {req.prospect_name} sehr – besonders im Bereich {focus}.\n\n"
-            f"Wir sind eine Kunsthandwerks-Werkstatt direkt in Marrakesch ({brand}) und fertigen authentische marokkanische Wohnaccessoires "
-            f"(Naturfaser- & Messinglampen, Korbtaschen, Olivenholz, Keramik, Berberteppiche und Deko).\n\n"
-            f"• Keine Mindestbestellmenge (No MOQ) – perfekt für kleine Testbestellungen oder Großhandel\n"
-            f"• Direkte Werkstattpreise in EUR (€) & individuelle Anfertigungen\n"
-            f"• Zuverlässiger Tür-zu-Tür-Versand nach {req.country}{skus_line}\n\n"
-            f"Dürfen wir Ihnen unseren aktuellen PDF-Katalog mit Händlerpreisen zusenden?\n\n"
+            f"Mit Sitz in Marrakesch unterstützt {brand} Boutiquen, Interior-Studios und Großhändler beim Sourcing und der Auftragsfertigung marokkanischer Wohnaccessoires "
+            f"(Naturfaser- & Messinglampen, Korbtaschen, Olivenholz, Keramik, Berberteppiche und Deko) über unser Netzwerk lokaler Meisterhandwerker.\n\n"
+            f"• Auftragsfertigung (kein Lagerbestand): übliche Produktionszeit 2–3+ Wochen je nach Modell und Menge, zuzüglich Versand\n"
+            f"• Fokus auf mittlere und größere B2B-Bestellungen mit mengenabhängigen EUR-Konditionen\n"
+            f"• Qualitätskontrolle & organisierter Versand nach {req.country} auf Anfrage{skus_line}\n\n"
+            f"Dürfen wir Ihnen unseren Referenzkatalog zusenden und ein individuelles Angebot erstellen?\n\n"
             f"Herzliche Grüße,\n{sig}"
         )
     elif lang == "it":
-        subject = f"Artigiano da Marrakech – {brand}"
+        subject = f"Sourcing e collezioni artigianali dal Marocco · {brand}"
         body = (
             f"Buongiorno team di {req.prospect_name},\n\n"
             f"apprezziamo molto la selezione di {req.prospect_name}, in particolare per {focus}.\n\n"
-            f"Siamo un laboratorio artigianale a Marrakech ({brand}) specializzato in artigianato marocchino fatto a mano "
-            f"(lampade in fibra naturale e ottone, cesteria, vassoi in legno naturale, ceramiche, tappeti berberi).\n\n"
-            f"• Nessun ordine minimo (No MOQ): perfetto per testare piccoli lotti o ordini all'ingrosso\n"
-            f"• Prezzi diretti di laboratorio in EUR (€) e spedizione diretta in {req.country}{skus_line}\n\n"
-            f"Possiamo inviarvi il nostro catalogo PDF per rivenditori?\n\n"
+            f"Con sede a Marrakech, {brand} affianca boutique, interior designer e grossisti nel sourcing e nella produzione su ordinazione di artigianato marocchino "
+            f"(lampade in fibra naturale e ottone, cesteria, vassoi in legno naturale, ceramiche, tappeti berberi) con la nostra rete di maestri artigiani locali.\n\n"
+            f"• Produzione su ordinazione (senza magazzino): tempi abituali di 2–3+ settimane in base ai modelli e ai volumi, prima della spedizione\n"
+            f"• Ordini B2B di medio e grande volume con prezzi indicativi in EUR (€) calibrati sulle quantità\n"
+            f"• Controllo qualità e spedizione internazionale in {req.country} su preventivo{skus_line}\n\n"
+            f"Possiamo inviarvi il nostro catalogo di riferimento per preparare un preventivo su misura?\n\n"
             f"Cordiali saluti,\n{sig}"
         )
     elif lang == "nl":
-        subject = f"Direct uit Marrakech – {brand}"
+        subject = f"Marokkaans handwerk & sourcing op bestelling · {brand}"
         body = (
             f"Hallo team van {req.prospect_name},\n\n"
             f"wat een prachtige collectie bij {req.prospect_name}, vooral op het gebied van {focus}.\n\n"
-            f"Wij zijn ambachtslieden gevestigd in Marrakech ({brand}) en maken handgemaakt Marokkaans interieur & woonaccessoires "
-            f"(natuurvezel- & messinglampen, rieten tassen, houten schalen, keramiek en Berberkleden).\n\n"
-            f"• Geen minimale bestelhoeveelheid (No MOQ) – ideaal voor zowel boetieks als groothandel\n"
-            f"• Directe atelierprijzen in EUR (€) met deur-tot-deur verzending naar {req.country}{skus_line}\n\n"
-            f"Mogen wij u onze nieuwe PDF-catalogus met inkoopprijzen toesturen?\n\n"
+            f"Vanuit Marrakech ondersteunt {brand} boetieks, interieurstudio's en groothandels bij het sourcen en op bestelling produceren van Marokkaans handwerk "
+            f"(natuurvezel- & messinglampen, rieten tassen, houten schalen, keramiek en Berberkleden) via ons netwerk van lokale meester-ambachtslieden.\n\n"
+            f"• Productie op bestelling (geen voorraad): gebruikelijke productietijd 2–3+ weken afhankelijk van modellen en aantallen, exclusief transport\n"
+            f"• Gericht op middelgrote en grote B2B-bestellingen met volumegerichte EUR-tarieven\n"
+            f"• Kwaliteitscontrole & internationaal transport naar {req.country} op offerte{skus_line}\n\n"
+            f"Mogen wij u onze referentiecatalogus toesturen voor een offerte op maat?\n\n"
             f"Met vriendelijke groet,\n{sig}"
         )
     else:
-        subject = f"Direct from Marrakech – {brand}"
+        subject = f"Moroccan Craft Sourcing & Made-to-Order Collections · {brand}"
         body = (
             f"Hello {req.prospect_name} Team,\n\n"
             f"We admire the curated collection at {req.prospect_name}, especially your focus on {focus}.\n\n"
-            f"We are independent artisans based directly in Marrakech ({brand}), crafting authentic Moroccan homeware and decor "
-            f"(natural doum & brass lighting, handwoven straw bags & basketry, natural wood tableware, ceramics, Berber rugs, mirrors & leather goods).\n\n"
-            f"Why European boutiques and wholesalers partner with us:\n"
-            f"• No Minimum Order Quantity (No MOQ) — order small trial batches, custom pieces, or full wholesale bulk\n"
-            f"• Direct Marrakech workshop pricing in EUR (€)\n"
-            f"• Reliable door-to-door shipping to {req.country}{skus_line}\n\n"
-            f"Would you like us to send our categorized PDF lookbook ({cats_text}) and wholesale sheet?\n\n"
+            f"Based in Marrakech, {brand} partners with European boutiques, wholesalers, and interior studios to source and develop handcrafted Moroccan homeware and decor "
+            f"(natural doum & brass lighting, handwoven straw bags & basketry, natural wood tableware, ceramics, Berber rugs, mirrors & leather goods) through our vetted network of local master artisans.\n\n"
+            f"How we work:\n"
+            f"• Made to order (no off-the-shelf stock): handcrafted upon order confirmation (typical 2 to 3+ weeks production depending on pieces & volume, prior to shipping)\n"
+            f"• Focused on medium & bulk B2B orders with volume-adjusted indicative EUR pricing\n"
+            f"• End-to-end coordination & organized export shipping to {req.country} quoted per order{skus_line}\n\n"
+            f"Would you like us to share our categorized reference lookbook ({cats_text}) or prepare a tailored quote based on your estimated quantities?\n\n"
             f"Warm regards,\n{sig}"
         )
 
@@ -1266,20 +1268,22 @@ def ai_team_assist(req: AiTeamRequest):
             for it in top_items
         ]
         reply = (
-            f"Catalogue Curator IA — Recommended Marrakech Selection (~€{int(budget)} Starter Pack, No MOQ):\n\n"
+            f"Catalogue Curator IA — Recommended Marrakech Reference Selection (~€{int(budget)}, Made to Order):\n\n"
             + "\n".join(lines)
-            + f"\n\nTip: Because you offer No MOQ, pitch this as a risk-free 6–8 piece discovery box for {req.country} with a 2.5x–3x boutique retail margin."
+            + f"\n\nTip: Pitch this as a curated medium/bulk assortment for {req.country} (handcrafted to order in 2–3+ weeks by partner artisans, shipping quoted per order)."
         )
         return {"agent": "curator", "reply": reply, "recommended_items": top_items}
 
     if req.agent == "logistics":
         reply = (
             f"Export & Logistics IA — Marrakech → {req.country} Playbook:\n\n"
-            "1. Small & Sample Orders (1–30 kg, No MOQ):\n"
-            "   • Carrier: DHL Express / FedEx International Priority / Chronopost Maroc (3–5 business days door-to-door).\n"
+            "0. Production Lead Time (Made to Order, No Stock):\n"
+            "   • Pieces are fabricated on demand by partner artisans in Marrakech (typically 2–3+ weeks depending on models & volume, prior to shipping).\n"
+            "1. Medium Air Shipments (1–30 kg):\n"
+            "   • Carrier: DHL Express / FedEx International Priority / Chronopost Maroc (quoted per order based on volumetric weight).\n"
             "   • Best for: Straw bags, placemats, wooden trays, leather sconces, raffia mirrors.\n"
             "2. Bulk & Wholesale Orders (30 kg – Pallet / Groupage):\n"
-            "   • Road freight groupage Marrakech → Tangier Med → Algeciras / Marseille / Paris / Benelux (7–12 days, much lower cost per unit).\n"
+            "   • Road freight groupage Marrakech → Tangier Med → Algeciras / Marseille / Paris / Benelux (transit & freight quoted per order, lowest cost per unit).\n"
             "   • Fragile ceramics & Zellige trays: Double-walled cartons + foam separation + wooden crate for pallets.\n"
             "3. Key Customs HS Codes (EU Import):\n"
             "   • Wooden tableware & trays: 4419.90 | Wicker/Doum baskets & bags: 4602.19\n"
@@ -1295,11 +1299,11 @@ def ai_team_assist(req: AiTeamRequest):
             f"Scout IA — High-Conversion Hunting Strategy for {req.country}:\n\n"
             f"Target Prompt: \"{req.prompt}\"\n\n"
             "1. Highest-Yield Search Angles in Live Places Scanner:\n"
-            "   • Independent Boho & Mediterranean Concept Stores (highest margin, love No-MOQ trial boxes)\n"
-            "   • Boutique Hotels, Riads-Style Cafés & Beach Clubs (order lighting + wooden platters + woven tables)\n"
-            "   • Regional Homeware Wholesalers (pitch 20–30% volume tiers + custom sizing)\n"
+            "   • Regional Homeware Wholesalers & Multi-Store Boutiques (best fit for medium & bulk made-to-order runs)\n"
+            "   • Boutique Hotels, Interior Design Studios, Cafés & Beach Clubs (order lighting + wooden platters + woven furniture in volume)\n"
+            "   • Independent Boho & Mediterranean Concept Stores (pitch seasonal assortments & custom collection development)\n"
             "2. Daily 15-Minute Routine:\n"
-            "   • Scan 1 new city + niche → Save top 10 shops with ≥ 4.4★ & active websites → Send 10 short-subject Gmail/WhatsApp pitches with 8 selected catalogue cards."
+            "   • Scan 1 new city + niche → Save top 10 buyers with ≥ 4.4★ & active websites → Send 10 honest made-to-order sourcing pitches with selected catalogue cards."
         )
         return {"agent": "scout", "reply": reply, "recommended_items": []}
 
@@ -1309,24 +1313,22 @@ def ai_team_assist(req: AiTeamRequest):
         reply = (
             f"Bonjour {client},\n\n"
             "Merci beaucoup pour votre retour !\n\n"
-            "Concernant votre demande : nous travaillons en direct depuis notre atelier à Marrakech sans aucun minimum de commande (No MOQ). "
-            "Vous pouvez donc commencer par quelques pièces échantillons ou composer un assortiment sur mesure selon vos dimensions et coloris.\n\n"
-            "• Délai de préparation : 3 à 7 jours ouvrés selon les pièces\n"
-            f"• Expédition porte-à-porte vers {req.country} (DHL Express pour petits colis / groupage pour gros volumes)\n"
+            "Concernant votre demande : basés à Marrakech, nous travaillons sur commande (sans stock) avec notre réseau de maîtres artisans marocains, principalement pour des commandes de moyennes à grandes quantités ou des projets dédiés.\n\n"
+            "• Délai de fabrication : généralement 2 à 3 semaines selon les modèles et les quantités (hors transport)\n"
+            f"• Expédition organisée depuis Marrakech vers {req.country} (groupage routier ou aérien chiffré sur devis selon volume et destination)\n"
             "• Facture Proforma établie en EUR (Auto-Entrepreneur ICE 1161674000043, exonéré de TVA)\n\n"
-            "Dites-moi simplement les références qui vous intéressent et je vous envoie le devis détaillé avec frais de port dès aujourd'hui.\n\n"
+            "Partagez-moi simplement les références et quantités souhaitées et je vous prépare un devis précis (prix, délai de fabrication et transport).\n\n"
             f"Bien cordialement,\nHassan Tiguidda — {brand}\nWhatsApp: {wa} | Email: {em}"
         )
     else:
         reply = (
             f"Hello {client},\n\n"
             "Thank you so much for getting back to us!\n\n"
-            "To answer your question: we craft and ship directly from our workshop in Marrakech with **no minimum order quantity (No MOQ)**, "
-            "so you can easily start with a small sample selection or request custom colors/sizes.\n\n"
-            "• Lead time: 3–7 business days depending on pieces\n"
-            f"• Door-to-door shipping to {req.country} (DHL Express for small boxes / road groupage for wholesale pallets)\n"
+            "To answer your question: based in Marrakech, we work made-to-order (no off-the-shelf stock) through our vetted network of Moroccan master artisans, focusing primarily on medium and bulk B2B orders or custom collections.\n\n"
+            "• Production lead time: typically 2 to 3+ weeks depending on the pieces and quantities (prior to shipping)\n"
+            f"• Organized export shipping to {req.country} (road groupage or air freight quoted per order based on volume & destination)\n"
             "• Official Proforma Invoice in EUR (Auto-Entrepreneur ICE 1161674000043)\n\n"
-            "Simply let me know which references caught your eye and I'll send over a quick quote with shipping today.\n\n"
+            "Simply let me know which references and estimated quantities interest you and I'll prepare a tailored quote with exact production and shipping timelines.\n\n"
             f"Warm regards,\nHassan Tiguidda — {brand}\nWhatsApp: {wa} | Email: {em}"
         )
     return {"agent": "hermes", "reply": reply, "recommended_items": []}
@@ -1702,8 +1704,9 @@ def copilot_chat(req: CopilotChatRequest):
         return {
             "reply": (
                 "**Marrakech → Europe Export Cheat Sheet:**\n"
-                "• **1–30 kg (No-MOQ Samples):** DHL Express / FedEx Priority (3–5 days door-to-door).\n"
-                "• **30 kg – Pallet (Wholesale Bulk):** Road groupage via Tangier Med → EU (7–12 days).\n"
+                "• **Production Lead Time:** Handcrafted to order by partner artisans (typically 2–3+ weeks depending on pieces & volume).\n"
+                "• **Medium Air Shipments (1–30 kg):** DHL Express / FedEx Priority (quoted per order).\n"
+                "• **30 kg – Pallet (Wholesale Bulk):** Road groupage via Tangier Med → EU (transit & freight quoted per order).\n"
                 "• **Key HS Codes:** Wooden trays `4419.90` · Doum baskets `4602.19` · Lamps `9405.19` · Ceramics `6912.00` · Rugs `5701.10`.\n"
                 "• **Duty-Free EU:** Orders > €6,000 qualify for 0% duty with an **EUR.1 Certificate**."
             ),
@@ -1716,7 +1719,7 @@ def copilot_chat(req: CopilotChatRequest):
 
     if any(k in low for k in ["public", "website", "guest"]):
         actions.append({"type": "open_url", "url": "https://marrakech-collective-catalogue.vercel.app", "label": "Open Public Catalogue Website ↗"})
-        return {"reply": "Your public client catalogue is live at **https://marrakech-collective-catalogue.vercel.app** (EN/FR, 150 pieces, interactive No-MOQ Quote Bag linked to your WhatsApp & Gmail).", "actions": actions}
+        return {"reply": "Your public B2B reference catalogue is live at **https://marrakech-collective-catalogue.vercel.app** (EN/FR/DE/ES, 165 reference pieces, interactive Made-to-Order Quote Bag linked to your WhatsApp & Gmail).", "actions": actions}
 
     actions.extend([
         {"type": "navigate", "tab": "prospects", "country": "France", "label": "1. Review France Leads"},

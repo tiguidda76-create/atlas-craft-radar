@@ -15,9 +15,9 @@ const LANGUAGES = [
 ];
 
 const PITCH_ANGLES = [
-  { id: 'no_moq', label: '🎁 No-MOQ Trial (Boutiques)' },
-  { id: 'wholesale', label: '📦 Bulk Wholesale Margin' },
-  { id: 'bespoke', label: '✨ Custom / Private Label' },
+  { id: 'sourcing', label: '🏺 Made-to-Order Sourcing (Boutiques)' },
+  { id: 'wholesale', label: '📦 Medium & Bulk Wholesale' },
+  { id: 'bespoke', label: '✨ Custom Collection Development' },
   { id: 'followup', label: '🔥 Short 3-Line Follow-Up' },
 ];
 
@@ -42,50 +42,50 @@ function buildAnglePitch(prospect, lang, angle, selectedItems, artisanProfile, s
   if (lang === 'fr') {
     if (angle === 'followup') {
       return {
-        subject: `Re: Artisan à Marrakech – ${brand}`,
-        body: `Bonjour l'équipe de ${prospect.name},\n\nJe me permets une courte relance au sujet de notre collection artisanale de Marrakech (sans aucun minimum de commande et expédition directe vers ${prospect.country}).\n\nVous pouvez découvrir notre catalogue ici : ${trackedCatalogueUrl}\n\nSouhaitez-vous que je vous envoie une sélection de 5 best-sellers avec tarifs EUR ?\n\nBien cordialement,\n${sig}`,
+        subject: `Re: Sourcing & créations artisanales du Maroc · ${brand}`,
+        body: `Bonjour l'équipe de ${prospect.name},\n\nJe me permets une courte relance au sujet de notre accompagnement en sourcing et fabrication sur commande d'artisanat marocain depuis Marrakech (moyennes et grandes quantités, production artisanale 2 à 3 semaines selon les pièces, expédition organisée vers ${prospect.country}).\n\nVous pouvez consulter nos 165 modèles de référence ici : ${trackedCatalogueUrl}\n\nSouhaitez-vous recevoir un devis précis sur quelques références et quantités envisagées ?\n\nBien cordialement,\n${sig}`,
       };
     }
     if (angle === 'wholesale') {
       return {
-        subject: `Tarifs Grossiste Marrakech – ${brand}`,
-        body: `Bonjour l'équipe de ${prospect.name},\n\nNous suivons votre activité autour de ${cats}${hook} et souhaitons vous proposer un approvisionnement direct depuis notre atelier à Marrakech sans intermédiaires.\n\n• Prix direct atelier en EUR (€) permettant une marge boutique x2.5 à x3\n• Remises dégressives grossistes dès 20+ pièces (ou petits lots test sans minimum)\n• Expédition groupage / DHL porte-à-porte vers ${prospect.country}${skuNote}\n\nCatalogue : ${trackedCatalogueUrl}\n\nSeriez-vous ouverts à recevoir notre grille grossiste ?\n\nBien cordialement,\n${sig}`,
+        subject: `Sourcing Grossiste & Moyennes/Grandes Séries · ${brand}`,
+        body: `Bonjour l'équipe de ${prospect.name},\n\nNous suivons votre activité autour de ${cats}${hook} et souhaitons vous accompagner depuis Marrakech dans le sourcing et la production sur commande de collections artisanales marocaines auprès de notre réseau de maîtres artisans.\n\n• Fabrication à la commande (sans stock) : délai habituel de 2 à 3 semaines selon les modèles et les quantités\n• Commandes professionnelles de volume moyen à important avec tarifs dégressifs en EUR (€)\n• Coordination complète : sélection des artisans, suivi qualité et expédition (groupage routier / aérien) vers ${prospect.country} sur devis${skuNote}\n\nCatalogue de référence : ${trackedCatalogueUrl}\n\nSouhaitez-vous échanger sur vos besoins ou recevoir un devis personnalisé ?\n\nBien cordialement,\n${sig}`,
       };
     }
     if (angle === 'bespoke') {
       return {
-        subject: `Créations Sur-Mesure Marrakech – ${brand}`,
-        body: `Bonjour l'équipe de ${prospect.name},\n\nVotre univers autour de ${cats}${hook} correspond parfaitement au savoir-faire de notre atelier à Marrakech.\n\nNous réalisons des pièces uniques et séries exclusives sur-mesure (luminaires en doum, plateaux bois & zellige, miroirs raphia, vannerie, mobilier beldi) à vos dimensions et coloris — sans minimum de commande (No MOQ).${skuNote}\n\nDécouvrez nos pièces ici : ${trackedCatalogueUrl}\n\nPouvons-nous échanger sur votre prochaine collection ?\n\nBien cordialement,\n${sig}`,
+        subject: `Développement de Collections Sur-Mesure à Marrakech · ${brand}`,
+        body: `Bonjour l'équipe de ${prospect.name},\n\nVotre univers autour de ${cats}${hook} correspond parfaitement aux créations que nous développons à Marrakech avec nos artisans partenaires.\n\nNous accompagnons les boutiques, décorateurs et marques dans la création et l'adaptation de collections artisanales sur commande (luminaires en doum, plateaux bois & zellige, miroirs raphia, vannerie, mobilier beldi) pour des séries moyennes à importantes (délai de fabrication habituel 2 à 3 semaines hors transport).${skuNote}\n\nDécouvrez nos 165 modèles de référence ici : ${trackedCatalogueUrl}\n\nPouvons-nous échanger sur votre prochaine collection ?\n\nBien cordialement,\n${sig}`,
       };
     }
     return {
-      subject: `Artisan à Marrakech – ${brand}`,
-      body: `Bonjour l'équipe de ${prospect.name},\n\nNous admirons beaucoup votre sélection autour de : ${cats}${hook}.\n\nBasés directement à Marrakech (${brand}), nous façonnons de l'artisanat marocain authentique fait main (luminaires en fibre naturelle, plateaux bois & zellige, vannerie & cabas, mobilier beldi, miroirs, céramique).\n\n• Aucun minimum de commande (No MOQ) : testez librement quelques pièces ou commandez en gros\n• Tarifs directs atelier en EUR (€) & livraison porte-à-porte vers ${prospect.country}${skuNote}\n\nCatalogue : ${trackedCatalogueUrl}\n\nSouhaitez-vous recevoir un devis échantillons ?\n\nBien cordialement,\n${sig}`,
+      subject: `Sourcing & créations artisanales du Maroc pour ${prospect.name} · ${brand}`,
+      body: `Bonjour l'équipe de ${prospect.name},\n\nEn parcourant votre sélection autour de : ${cats}${hook}, votre univers nous a immédiatement parlé.\n\nBasés à Marrakech (${brand}), nous accompagnons les boutiques, concept stores et décorateurs en ${prospect.country} dans le sourcing et la fabrication sur commande de pièces artisanales marocaines avec notre réseau de maîtres artisans locaux.\n\n• Fabrication à la commande (sans stock) : délai habituel de 2 à 3 semaines selon les pièces et volumes\n• Commandes de moyennes à grandes quantités avec tarifs professionnels dégressifs en EUR (€)\n• Accompagnement complet & expédition organisée vers ${prospect.country} sur devis${skuNote}\n\nCatalogue de référence : ${trackedCatalogueUrl}\n\nSouhaitez-vous partager vos références et quantités envisagées pour un devis précis ?\n\nBien cordialement,\n${sig}`,
     };
   }
 
   // English (and default for EN/DE/ES/IT/NL quick angles)
   if (angle === 'followup') {
     return {
-      subject: `Re: Direct from Marrakech – ${brand}`,
-      body: `Hello ${prospect.name} Team,\n\nQuick bump on my note below—we craft Moroccan homeware directly in Marrakech with No Minimum Order Quantity (No MOQ) and fast EUR shipping to ${prospect.country}.\n\nBrowse our catalogue here: ${trackedCatalogueUrl}\n\nHappy to send a tailored 5-piece sample quote if helpful!\n\nWarm regards,\n${sig}`,
+      subject: `Re: Moroccan Craft Sourcing & Made-to-Order Collections · ${brand}`,
+      body: `Hello ${prospect.name} Team,\n\nQuick follow-up on my note below—based in Marrakech, we partner with boutiques and interior studios to source and produce made-to-order Moroccan homeware with local master artisans (typical 2–3+ weeks production, medium & bulk B2B orders, shipping to ${prospect.country} quoted per order).\n\nBrowse our 165 reference pieces here: ${trackedCatalogueUrl}\n\nHappy to prepare a tailored EUR quote if you share any references and estimated quantities!\n\nWarm regards,\n${sig}`,
     };
   }
   if (angle === 'wholesale') {
     return {
-      subject: `Wholesale Direct from Marrakech – ${brand}`,
-      body: `Hello ${prospect.name} Team,\n\nWe love your work in ${cats}${hook} and would love to become a direct Marrakech workshop partner for ${prospect.name}.\n\n• Direct workshop EUR pricing (strong 2.5x–3x European retail margins)\n• Volume discounts for wholesale bulk OR zero minimum (No MOQ) for trial batches\n• Reliable door-to-door shipping to ${prospect.country}${skuNote}\n\nExplore our catalogue here: ${trackedCatalogueUrl}\n\nWould you like our tiered wholesale sheet?\n\nWarm regards,\n${sig}`,
+      subject: `Marrakech Craft Sourcing & Bulk B2B Production · ${brand}`,
+      body: `Hello ${prospect.name} Team,\n\nWe love your work in ${cats}${hook} and would love to support ${prospect.name} from Marrakech as a local sourcing and production partner working directly with vetted master artisans.\n\n• Made to order (no off-the-shelf stock): typical production lead time of 2 to 3+ weeks depending on designs and quantities\n• Focused on medium-to-bulk B2B orders with volume-adjusted EUR pricing\n• End-to-end coordination: artisan matching, quality check, and organized shipping to ${prospect.country} quoted per order${skuNote}\n\nExplore our reference catalogue here: ${trackedCatalogueUrl}\n\nWould you like to share your target items and quantities for a tailored quote?\n\nWarm regards,\n${sig}`,
     };
   }
   if (angle === 'bespoke') {
     return {
-      subject: `Custom Marrakech Craftsmanship – ${brand}`,
-      body: `Hello ${prospect.name} Team,\n\nYour aesthetic around ${cats}${hook} aligns beautifully with our Marrakech artisan studio.\n\nWe produce custom-colored and bespoke-sized Moroccan pieces (doum lighting, zellige & wood trays, raffia mirrors, palm baskets, beldi furniture) with No Minimum Order Quantity (No MOQ) so you can launch exclusive capsule pieces easily.${skuNote}\n\nView our collection here: ${trackedCatalogueUrl}\n\nWould you be open to a quick WhatsApp or email chat?\n\nWarm regards,\n${sig}`,
+      subject: `Custom Moroccan Craft Collections from Marrakech · ${brand}`,
+      body: `Hello ${prospect.name} Team,\n\nYour aesthetic around ${cats}${hook} aligns beautifully with the collections we develop in Marrakech with our partner artisans.\n\nWe help boutiques, wholesalers, and interior studios adapt existing pieces or develop dedicated Moroccan craft collections (doum lighting, zellige & wood trays, raffia mirrors, palm baskets, beldi furniture) made to order for medium and bulk runs (typically 2–3+ weeks production prior to shipping).${skuNote}\n\nView our 165 reference pieces here: ${trackedCatalogueUrl}\n\nWould you be open to a quick WhatsApp or email chat about an upcoming collection?\n\nWarm regards,\n${sig}`,
     };
   }
   return {
-    subject: `Direct from Marrakech – ${brand}`,
-    body: `Hello ${prospect.name} Team,\n\nWe admire the curated collection at ${prospect.name}, especially your focus on ${cats}${hook}.\n\nWe are independent artisans based directly in Marrakech (${brand}), crafting authentic Moroccan homeware (natural fiber lighting, wooden & zellige trays, woven baskets, beldi furniture, mirrors & ceramics).\n\n• No Minimum Order Quantity (No MOQ) — test small trial batches or scale to bulk wholesale\n• Direct Marrakech workshop pricing in EUR (€) with door-to-door shipping to ${prospect.country}${skuNote}\n\nBrowse our catalogue: ${trackedCatalogueUrl}\n\nWould you like a quick sample quote?\n\nWarm regards,\n${sig}`,
+    subject: `Moroccan Craft Sourcing & Made-to-Order Collections for ${prospect.name} · ${brand}`,
+    body: `Hello ${prospect.name} Team,\n\nWe admire the curated collection at ${prospect.name}, especially your focus on ${cats}${hook}.\n\nBased in Marrakech, ${brand} partners with European boutiques, wholesalers, and interior studios to source and develop handcrafted Moroccan homeware through our vetted network of local master artisans.\n\n• Made to order (no stock): handcrafted upon order confirmation (typically 2 to 3+ weeks production depending on pieces & volume)\n• Medium & bulk B2B orders with volume-adjusted indicative EUR pricing\n• End-to-end coordination & organized export shipping to ${prospect.country} quoted per order${skuNote}\n\nBrowse our reference catalogue: ${trackedCatalogueUrl}\n\nShare any references and estimated quantities and I'll prepare a tailored quote with exact timelines.\n\nWarm regards,\n${sig}`,
   };
 }
 
@@ -105,7 +105,7 @@ export default function OutreachModal({
 }) {
   const [lang, setLang] = useState(prospect.language || 'en');
   const [angle, setAngle] = useState(
-    (prospect.client_type || '').includes('Wholesaler') ? 'wholesale' : 'no_moq'
+    (prospect.client_type || '').includes('Wholesaler') ? 'wholesale' : 'sourcing'
   );
   const [recipientEmail, setRecipientEmail] = useState(prospect.email || '');
   const [foundEmails, setFoundEmails] = useState([]);
@@ -124,7 +124,7 @@ export default function OutreachModal({
   // Sync state when prospect changes (e.g., advancing in Swarm Queue)
   useEffect(() => {
     setLang(prospect.language || 'en');
-    setAngle((prospect.client_type || '').includes('Wholesaler') ? 'wholesale' : 'no_moq');
+    setAngle((prospect.client_type || '').includes('Wholesaler') ? 'wholesale' : 'sourcing');
     setRecipientEmail(prospect.email || '');
     setFoundEmails(prospect.email ? [prospect.email] : []);
     setInstagramUrl(prospect.instagram || '');

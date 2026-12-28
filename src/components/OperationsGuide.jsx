@@ -97,12 +97,13 @@ export default function OperationsGuide({
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: 14, marginTop: 18 }}>
           <div className="glass-panel" style={{ padding: 16 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#e6a15c', fontWeight: 700, marginBottom: 8 }}>
-              <Truck size={17} /> Shipping Options (No MOQ to Bulk)
+              <Truck size={17} /> Production &amp; Shipping (Medium to Bulk)
             </div>
             <ul style={{ paddingLeft: 18, fontSize: '0.82rem', color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <li><strong>Small & Sample Orders (1–30 kg):</strong> DHL Express / FedEx Priority / Chronopost Maroc (3–5 days door-to-door).</li>
-              <li><strong>Bulk Wholesale (30 kg – Pallet):</strong> Road groupage Marrakech → Tangier Med → Algeciras / Marseille / Paris / Benelux (7–12 days).</li>
-              <li><strong>Fragile Packaging:</strong> Double-walled cartons + foam sleeves for Zellige trays & Beldi glass; wood crates for pallets.</li>
+              <li><strong>Made-to-Order Production:</strong> Handcrafted on demand by partner artisans (typically 2–3+ weeks depending on models &amp; volume, prior to shipping).</li>
+              <li><strong>Medium Air Shipments (1–30 kg):</strong> DHL Express / FedEx Priority / Chronopost Maroc (transit &amp; freight quoted per order).</li>
+              <li><strong>Bulk Wholesale (30 kg – Pallet):</strong> Road groupage Marrakech → Tangier Med → Algeciras / Marseille / Paris / Benelux (quoted per order).</li>
+              <li><strong>Fragile Packaging:</strong> Double-walled cartons + foam sleeves for Zellige trays &amp; Beldi glass; wood crates for pallets.</li>
             </ul>
           </div>
 

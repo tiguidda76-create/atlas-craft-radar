@@ -99,7 +99,7 @@ export default function CatalogueStudio({
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6, flexWrap: 'wrap' }}>
               <span className="badge badge-gold">THE MARRAKECH COLLECTIVE</span>
               <span className="badge badge-emerald">{catalogue.length} FINISHED CARDS ORGANIZED</span>
-              <span className="badge badge-sky">NO MOQ · EUR PRICING</span>
+              <span className="badge badge-sky">MADE TO ORDER · B2B EUR PRICING</span>
             </div>
             <h2 className="font-editorial" style={{ fontSize: '1.75rem', fontWeight: 700 }}>
               Categorized Moroccan Craft Catalogue
@@ -372,7 +372,7 @@ export default function CatalogueStudio({
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
                   <div style={{ display: 'flex', gap: 6 }}>
                     <span className="badge badge-gold">{lightboxItem.card_number}</span>
-                    <span className="badge badge-emerald">No MOQ</span>
+                    <span className="badge badge-emerald">Made to Order</span>
                   </div>
                   <div style={{ display: 'flex', gap: 6 }}>
                     <button className="btn-ghost" onClick={() => setEditing(!editing)}>
@@ -540,7 +540,7 @@ export default function CatalogueStudio({
               Curated Moroccan Crafts Catalogue — {lookbookClientName}
             </h1>
             <div style={{ fontSize: '0.85rem', color: '#374151', marginTop: 4 }}>
-              Direct from Marrakech Artisans · <strong>No Minimum Order Quantity (No MOQ)</strong> · Bulk & Small Batch Welcome
+              Sourced & Crafted to Order in Marrakech · <strong>Medium &amp; Bulk B2B Orders</strong> · Production 2–3+ Weeks
             </div>
           </div>
           <div style={{ textAlign: 'right', fontSize: '0.78rem', color: '#374151', lineHeight: 1.45 }}>

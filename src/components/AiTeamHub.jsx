@@ -104,14 +104,15 @@ export default function AiTeamHub({
         .slice(0, 8);
       setRecommendedItems(picks);
       setReply(
-        `Catalogue Curator IA — Curated ${picks.length}-Piece Selection (~€${budgetEur}, No MOQ) for ${country}:\n\n` +
+        `Catalogue Curator IA — Curated ${picks.length}-Piece Reference Selection (~€${budgetEur}, Made to Order) for ${country}:\n\n` +
           picks.map((it) => `• ${it.card_number} — ${it.title_en} (${it.category}) · ${it.price_display}`).join('\n')
       );
     } else if (activeAgent.id === 'logistics') {
       setReply(
         `Export & Logistics IA — Marrakech → ${country}:\n\n` +
-          `• Small/No-MOQ boxes (1–30 kg): DHL Express / FedEx Priority (3–5 days door-to-door).\n` +
-          `• Wholesale pallets: Road groupage via Tangier Med → EU (7–12 days).\n` +
+          `• Production Lead Time: Handcrafted to order by partner artisans (typically 2–3+ weeks depending on models & volume, prior to shipping).\n` +
+          `• Medium Air Shipments: DHL Express / FedEx Priority (transit quoted per order).\n` +
+          `• Bulk & Wholesale Pallets: Road groupage via Tangier Med → EU (transit & freight quoted per order).\n` +
           `• HS Codes: Wooden trays 4419.90 | Straw/Doum baskets 4602.19 | Lamps 9405.19 | Ceramics 6912.00.\n` +
           `• Paperwork: Proforma Invoice with ICE 1161674000043 + VAT Exemption (Art 91-II-1° CGI) + Packing List.`
       );
@@ -119,8 +120,8 @@ export default function AiTeamHub({
       const greet = language === 'fr' ? `Bonjour ${prospectName || 'l\'équipe'},` : `Hello ${prospectName || 'Team'},`;
       setReply(
         language === 'fr'
-          ? `${greet}\n\nMerci beaucoup pour votre message ! Nous fabriquons directement à Marrakech sans minimum de commande (No MOQ). Délai 3–7 jours ouvrés et livraison porte-à-porte vers ${country}.\n\nDites-moi les références souhaitées et je vous prépare votre facture proforma en EUR dès aujourd'hui.\n\nBien cordialement,\nHassan Tiguidda — The Marrakech Collective\nWhatsApp: ${wa} | Email: ${em}`
-          : `${greet}\n\nThank you for your reply! We craft directly in Marrakech with no minimum order quantity (No MOQ), 3–7 business day prep time, and door-to-door shipping to ${country}.\n\nLet me know your favorite references and I'll send a EUR proforma quote right away.\n\nWarm regards,\nHassan Tiguidda — The Marrakech Collective\nWhatsApp: ${wa} | Email: ${em}`
+          ? `${greet}\n\nMerci beaucoup pour votre message ! Nous travaillons sur commande à Marrakech avec notre réseau de maîtres artisans (sans stock, délai habituel de fabrication de 2 à 3 semaines selon les pièces et les quantités) principalement pour des commandes de moyennes à grandes quantités.\n\nPartagez-moi les références et quantités souhaitées afin que je vous prépare un devis précis en EUR incluant le délai exact et l'expédition vers ${country}.\n\nBien cordialement,\nHassan Tiguidda — The Marrakech Collective\nWhatsApp: ${wa} | Email: ${em}`
+          : `${greet}\n\nThank you for your reply! We work made-to-order in Marrakech through our network of local master artisans (no off-the-shelf stock; typical production lead time is 2–3+ weeks depending on pieces and quantities), focusing mainly on medium and bulk B2B orders.\n\nShare your selected references and estimated quantities and I'll prepare a tailored EUR proforma quote with exact production and shipping timelines to ${country}.\n\nWarm regards,\nHassan Tiguidda — The Marrakech Collective\nWhatsApp: ${wa} | Email: ${em}`
       );
     }
     setLoading(false);
@@ -134,7 +135,7 @@ export default function AiTeamHub({
 
   const mobile = isMobileDevice();
   const gmailUrl = buildSmartEmailHref({
-    subject: language === 'fr' ? 'Artisan à Marrakech – The Marrakech Collective' : 'Direct from Marrakech – The Marrakech Collective',
+    subject: language === 'fr' ? 'Sourcing & créations artisanales du Maroc · The Marrakech Collective' : 'Moroccan Craft Sourcing & Made-to-Order Collections · The Marrakech Collective',
     body: reply,
   });
   const waUrl = `https://wa.me/?text=${encodeURIComponent(reply)}`;

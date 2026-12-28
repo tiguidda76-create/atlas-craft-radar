@@ -92,7 +92,7 @@ function orchestrateReply(message, ctx = {}) {
     actions.push({ type: 'navigate', tab: 'swarm', label: 'Open Swarm Orchestrator (5 Agents)' });
     return {
       reply:
-        'Opened the **Atlas Swarm Orchestrator**! Pick a 1-click mission (**EU City Live Blitz**, **CRM Enrichment Swarm**, **€240 Discovery Box Campaign**, or **Hot Visitors & Follow-Up Closer**) and click **Launch Agent Swarm** to run Scout → Hunter Swarm → 150-Craft Curator → Multilingual Pitch Writer → Closer automatically.',
+        'Opened the **Atlas Swarm Orchestrator**! Pick a 1-click mission (**EU City Live Blitz**, **CRM Enrichment Swarm**, **Made-to-Order Sourcing Campaign**, or **Hot Visitors & Follow-Up Closer**) and click **Launch Agent Swarm** to run Scout → Hunter Swarm → Craft Curator → Multilingual Pitch Writer → Closer automatically.',
       actions,
     };
   }
@@ -163,7 +163,8 @@ function orchestrateReply(message, ctx = {}) {
     return {
       reply:
         '**Marrakech → Europe Export Cheat Sheet:**\n' +
-        '• **1–30 kg (No-MOQ Samples & Boutiques):** DHL Express / FedEx Priority (3–5 days door-to-door).\n' +
+        '• **Production Lead Time:** Made to order by partner artisans (typically 2–3+ weeks depending on designs & volume).\n' +
+        '• **Medium Air Shipments (1–30 kg):** DHL Express / FedEx Priority (quoted per order).\n' +
         '• **30 kg – Pallet (Wholesale Bulk):** Road groupage via Tangier Med → Algeciras / Marseille / Paris / Benelux (7–12 days).\n' +
         '• **Key HS Codes:** Wooden trays `4419.90` · Doum baskets `4602.19` · Lamps `9405.19` · Ceramics `6912.00` · Rugs `5701.10`.\n' +
         '• **Duty-Free EU:** Orders > €6,000 qualify for 0% customs duty with an **EUR.1 Certificate**.',
@@ -194,7 +195,7 @@ function orchestrateReply(message, ctx = {}) {
     });
     return {
       reply:
-        'Your luxury public client catalogue website is live at **https://marrakech-collective-catalogue.vercel.app** (EN/FR, 150 pieces, interactive No-MOQ Quote Bag connected to your WhatsApp `+212 632 155 430` and Gmail `tiguidda76@gmail.com`).',
+        'Your public B2B reference catalogue website is live at **https://marrakech-collective-catalogue.vercel.app** (EN/FR/DE/ES, 165 reference pieces, interactive Made-to-Order Quote Bag connected to your WhatsApp `+212 632 155 430` and Gmail `tiguidda76@gmail.com`).',
       actions,
     };
   }
