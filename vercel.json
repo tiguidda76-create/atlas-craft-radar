@@ -2,5 +2,13 @@
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/$1" },
     { "source": "/((?!api/).*)", "destination": "/index.html" }
-  ]
+  ],
+  "schedules": {
+    "daily-outreach-marrakech": {
+      "schedule": "30 9 * * 1-6",
+      "timezone": "Africa/Casablanca",
+      "path": "/api/cron/trigger-outreach",
+      "requestMethod": "GET"
+    }
+  }
 }

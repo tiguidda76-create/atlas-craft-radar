@@ -1,10 +1,8 @@
 name: Daily B2B Outreach Autopilot (Gmail + WhatsApp)
 
+# Déclenché automatiquement Lundi–Samedi à 09h30 heure du Maroc (Africa/Casablanca)
+# par Vercel Schedules (/api/cron/trigger-outreach -> workflow_dispatch instantané, sans retard GitHub cron)
 on:
-  schedule:
-    # Lundi–Samedi à 09h30 heure du Maroc (UTC+1) = 08h30 UTC
-    # (Pendant le Ramadan UTC+0, cela tournera à 08h30 heure du Maroc)
-    - cron: '30 8 * * 1-6'
   workflow_dispatch:
     inputs:
       channel:
